@@ -123,10 +123,12 @@ reddediyorsa, bu aşılacak bir engel değil, saygı duyulacak bir sınırdır. 
 | Girdi engeli şeffaflığı | `helper/Input.cs` `SendInput` | Girdi bloklanırsa (yüksek-bütünlüklü/elevated pencere) net hata döner, sessizce yutmaz |
 
 **Uygulandı (bu sürüm):** dört seviyeli onay politikası artık yalnızca metin değil — deterministik izin katmanı
-(settings + guard hook + `risk.ts`) olarak yürürlükte. Okuma serbest, durum değiştiren eylemler insana sorulur.
+(settings + guard hook + `risk.ts`) olarak yürürlükte. Ayrıca **bağımsız ajan döngüsü** (`src/agent/`) aynı
+`risk.ts` sınıflandırmasını kullanıp durum değiştiren her eylemi, çalıştırmadan önce terminalde insana sorar;
+reddedilen eylem masaüstüne hiç ulaşmaz, modele "reddedildi" olarak döner. Döngü başsız test edilidir
+(`test/agent-loop.test.ts`). Okuma serbest, mutasyon insana sorulur.
 
-**Henüz yok (yol haritası):** kendi girişinde `LLKHF_INJECTED` reddi (3.3a); bağımsız bir ajan döngüsüne gömülü
-onay kapıları (şu an host — Claude Code — izin sistemi + hook ile sağlanıyor); şifreli görev geçmişi (Skydive'ın yaptığı gibi).
+**Henüz yok (yol haritası):** kendi girişinde `LLKHF_INJECTED` reddi (3.3a); şifreli görev geçmişi (Skydive'ın yaptığı gibi).
 
 ---
 
