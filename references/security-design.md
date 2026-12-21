@@ -114,14 +114,19 @@ reddediyorsa, bu aşılacak bir engel değil, saygı duyulacak bir sınırdır. 
 
 | Önlem | Nerede | Ne yapar |
 |-------|--------|----------|
+| Risk sınıflandırma | `src/risk.ts` | Her (araç, argüman) çağrısını onay seviyesine (A–D) eşler; birim testli (`test/risk.test.ts`) |
+| Onay kapısı (deterministik) | `.claude/settings.json` + `hooks/claudedive-guard.mjs` | Okuma araçları otomatik onaylı; durum değiştiren her eylem insana sorulur; `run_script` yalnızca salt-okunur `ui.*` çağrıları içeriyorsa onaylanır |
 | Parola alanı reddi | `helper/Program.cs` `GuardPassword` | `IsPassword` alanına `type_text`/`set_value`'yu `allow_sensitive` olmadan reddeder (Seviye A) |
 | Yanlış-pencere koruması | `helper/Program.cs` `Prepare` | Tıklama noktası hedef pencerenin üstünde değilse, `force` olmadan reddeder (yanlışlıkla başka pencereye girdi engellenir) |
 | Çağrı serileştirme | `src/helper-client.ts` | UI girdisi asla iç içe geçmez; her eylem sıraya girer |
 | Ekran görüntüsü yerelde kalır | `helper/Capture.cs` | JPEG base64 yalnızca MCP yanıtında; diske yazılmaz (gözlemci scriptleri hariç, onlar `out/` altında ve gitignore'da) |
 | Girdi engeli şeffaflığı | `helper/Input.cs` `SendInput` | Girdi bloklanırsa (yüksek-bütünlüklü/elevated pencere) net hata döner, sessizce yutmaz |
 
-**Henüz yok (yol haritası):** kendi girişinde `LLKHF_INJECTED` reddi (3.3a); yıkıcı eylemler için ajan-döngüsü
-seviyesinde onay kapıları (şu an SKILL.md politikası + insan gözetimi); şifreli görev geçmişi (Skydive'ın yaptığı gibi).
+**Uygulandı (bu sürüm):** dört seviyeli onay politikası artık yalnızca metin değil — deterministik izin katmanı
+(settings + guard hook + `risk.ts`) olarak yürürlükte. Okuma serbest, durum değiştiren eylemler insana sorulur.
+
+**Henüz yok (yol haritası):** kendi girişinde `LLKHF_INJECTED` reddi (3.3a); bağımsız bir ajan döngüsüne gömülü
+onay kapıları (şu an host — Claude Code — izin sistemi + hook ile sağlanıyor); şifreli görev geçmişi (Skydive'ın yaptığı gibi).
 
 ---
 
