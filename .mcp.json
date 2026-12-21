@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "claudedive-ui": {
+      "command": "node",
+      "args": ["C:/Users/hp/DEV/claudedive/src/server.ts"]
+    }
+  }
+}
