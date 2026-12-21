@@ -128,6 +128,12 @@ reddediyorsa, bu aşılacak bir engel değil, saygı duyulacak bir sınırdır. 
 reddedilen eylem masaüstüne hiç ulaşmaz, modele "reddedildi" olarak döner. Döngü başsız test edilidir
 (`test/agent-loop.test.ts`). Okuma serbest, mutasyon insana sorulur.
 
+**Anahtarsız çalışma (Claude Code backend):** Birincil çalışma yolu API anahtarı gerektirmez — kurulu ve giriş
+yapılmış Claude Code CLI'ı beyin olarak kullanır (`src/agent/claude-code-runner.ts`), tıpkı Skydive'ın ChatGPT
+uygulamasının abonelik oturumunu kullanması gibi. Bu modda onaylar Claude Code'un kendi izin sisteminde (bizim
+`.claude/settings.json` allow-list + guard hook) çözülür; okuma araçları otomatik onaylı, mutasyon insana sorulur.
+Gerçek masaüstünde salt-okunur bir görevle (açık pencere listesi) uçtan uca doğrulandı.
+
 **Henüz yok (yol haritası):** kendi girişinde `LLKHF_INJECTED` reddi (3.3a); şifreli görev geçmişi (Skydive'ın yaptığı gibi).
 
 ---
