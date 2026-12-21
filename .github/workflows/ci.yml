@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build helper (csc, .NET Framework 4)
+        shell: pwsh
+        run: npm run build
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests (headless)
+        run: npm test
+
+      - name: Guard hook smoke
+        shell: pwsh
+        run: |
+          $out = '{"tool_name":"mcp__claudedive-ui__click","tool_input":{}}' | node hooks/claudedive-guard.mjs | ConvertFrom-Json
+          if ($out.hookSpecificOutput.permissionDecision -ne 'ask') { throw "guard hook did not ask for a mutating action" }
+          $out2 = '{"tool_name":"mcp__claudedive-ui__get_window_state","tool_input":{}}' | node hooks/claudedive-guard.mjs | ConvertFrom-Json
+          if ($out2.hookSpecificOutput.permissionDecision -ne 'allow') { throw "guard hook did not allow a read-only action" }
+          Write-Host "guard hook ok"
+
+      - name: Verify helper built
+        shell: pwsh
+        run: if (-not (Test-Path bin/claudedive-helper.exe)) { throw "helper exe missing" }
