@@ -68,6 +68,31 @@ return await ui.get_window_state({ window: w.id, query: "GigaPon" });
 Observation steps auto-approve; `set_value` and `press_key` prompt you once each (Tier B), because they change
 state. Navigating and reading never do.
 
+## Standalone agent
+
+claudedive also runs as its own agent — the Claude-driven loop, not just a toolkit behind Claude Code:
+
+```powershell
+$env:ANTHROPIC_API_KEY = "sk-ant-..."   # or: ant auth login
+npm run agent -- "open eminnet.com.tr/paketler in Chrome and list the GigaPon tariffs"
+```
+
+The loop (`src/agent/`) is **observe → ask Claude → confirm → act → repeat** until the model calls `done`:
+
+- **Brain-agnostic.** `makeAnthropicBrain()` uses Claude (Opus 5.5, adaptive thinking, streaming) with the tool
+  surface in `src/agent/tools.ts`; the loop itself only sees a `Brain` interface, so it is tested headlessly
+  with a scripted mock brain (`test/agent-loop.test.ts`).
+- **Confirmation is enforced in the loop.** Every tool call is classified by `src/risk.ts`; state-changing
+  actions pause for a terminal `y/N` prompt before running, and a declined action is reported back to the model
+  (which must find another way or stop) — it never reaches the desktop.
+- **Screenshots feed the model.** `get_window_state` results carry the numbered tree *and* the screenshot image
+  back to Claude, so it sees the screen, not just text.
+- **Stuck budget.** The system prompt tells the model to call `done(blocked=true)` with a concrete blocker
+  instead of looping; the loop also has a hard step limit.
+
+Without credentials the CLI explains how to set them up and exits; the loop and its safety gates are fully
+exercised by the headless tests regardless.
+
 ## Build & run
 
 ```powershell
@@ -86,10 +111,10 @@ Windows install). No external build toolchain.
 
 ## Status
 
-The computer-use layer and the permission layer work end to end: observation auto-approves, state-changing
-actions prompt, and the classifier is unit-tested (`npm test`). CI builds the helper, typechecks, and runs the
-tests on Windows. Remaining roadmap items are in `references/security-design.md` §4 (self-input
-`LLKHF_INJECTED` rejection, agent-loop confirmation gates built into a standalone loop, encrypted task history).
+The computer-use layer, the permission layer, and the standalone agent loop work end to end: observation
+auto-approves, state-changing actions prompt, the classifier and the loop are unit-tested headlessly
+(`npm test`), and CI builds the helper, typechecks, and runs the tests on Windows. Remaining roadmap items are
+in `references/security-design.md` §4 (self-input `LLKHF_INJECTED` rejection, encrypted task history).
 
 ## License
 

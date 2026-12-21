@@ -7,7 +7,8 @@
     "start": "node src/server.ts",
     "smoke": "node scripts/smoke.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test"
+    "test": "node --test",
+    "agent": "node src/agent/cli.ts"
   },
   "keywords": [
     "mcp",
@@ -20,6 +21,7 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.7"
   },
