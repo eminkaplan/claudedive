@@ -1,0 +1,18 @@
+{
+  "name": "claudedive",
+  "version": "1.0.0",
+  "description": "Claude-native desktop agent toolkit for Windows (MCP: UI Automation + input + screenshots)",
+  "scripts": {
+    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-helper.ps1",
+    "start": "node src/server.ts",
+    "smoke": "node scripts/smoke.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  }
+}
