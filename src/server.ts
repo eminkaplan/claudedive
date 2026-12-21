@@ -220,7 +220,7 @@ server.registerTool("run_script", {
   }
   const imgs = outputs.filter((o) => o.type === "image");
   // Keep only the last 3 images to bound context size.
-  const drop = new Set(imgs.slice(0, Math.max(0, imgs.length - 3)));
+  const drop = new Set<Content>(imgs.slice(0, Math.max(0, imgs.length - 3)));
   const result = outputs.filter((o) => !drop.has(o));
   return result.length ? result : [text("ok (no output)")];
 }));
