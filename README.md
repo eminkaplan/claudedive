@@ -70,28 +70,45 @@ state. Navigating and reading never do.
 
 ## Standalone agent
 
-claudedive also runs as its own agent — the Claude-driven loop, not just a toolkit behind Claude Code:
+claudedive also runs as its own agent, with **two backends**:
+
+### Default — Claude Code (no API key)
+
+Uses your existing, logged-in Claude Code CLI as the brain — the same way OpenAI's Skydive uses the signed-in
+ChatGPT app rather than a separate key. Claude Code supplies the agent loop and your subscription auth;
+claudedive supplies the computer-use tools (`.mcp.json`), the policy (the skill), and the permission layer
+(`.claude/settings.json` + guard hook), all loaded from this project.
 
 ```powershell
-$env:ANTHROPIC_API_KEY = "sk-ant-..."   # or: ant auth login
 npm run agent -- "open eminnet.com.tr/paketler in Chrome and list the GigaPon tariffs"
+```
+
+No key, no extra setup — if you can use Claude Code, you can run this. Confirmations appear in Claude Code's own
+UI (read-only tools auto-approve via the allow-list; state-changing ones prompt you). Add `--print` for a
+headless, read-only run (anything that would need confirmation is skipped) — useful for "look at my screen and
+report" and for scripts.
+
+### `--api` — claudedive's own enforced loop (needs a key)
+
+For API-key users who want claudedive to own the loop:
+
+```powershell
+$env:ANTHROPIC_API_KEY = "sk-ant-..."
+npm run agent -- --api "open Notepad and type a haiku"
 ```
 
 The loop (`src/agent/`) is **observe → ask Claude → confirm → act → repeat** until the model calls `done`:
 
-- **Brain-agnostic.** `makeAnthropicBrain()` uses Claude (Opus 5.5, adaptive thinking, streaming) with the tool
-  surface in `src/agent/tools.ts`; the loop itself only sees a `Brain` interface, so it is tested headlessly
-  with a scripted mock brain (`test/agent-loop.test.ts`).
-- **Confirmation is enforced in the loop.** Every tool call is classified by `src/risk.ts`; state-changing
-  actions pause for a terminal `y/N` prompt before running, and a declined action is reported back to the model
-  (which must find another way or stop) — it never reaches the desktop.
-- **Screenshots feed the model.** `get_window_state` results carry the numbered tree *and* the screenshot image
-  back to Claude, so it sees the screen, not just text.
-- **Stuck budget.** The system prompt tells the model to call `done(blocked=true)` with a concrete blocker
-  instead of looping; the loop also has a hard step limit.
+- **Brain-agnostic.** `makeAnthropicBrain()` uses Claude (Opus 5.5, adaptive thinking, streaming); the loop only
+  sees a `Brain` interface, so it is tested headlessly with a scripted mock brain (`test/agent-loop.test.ts`).
+- **Confirmation enforced in the loop.** Every tool call is classified by `src/risk.ts`; state-changing actions
+  pause for a terminal `y/N` prompt, and a declined action is reported back to the model — it never reaches the
+  desktop.
+- **Screenshots feed the model.** `get_window_state` results carry the numbered tree *and* the screenshot image.
+- **Stuck budget.** The system prompt tells the model to call `done(blocked=true)` on a concrete blocker instead
+  of looping; the loop also has a hard step limit.
 
-Without credentials the CLI explains how to set them up and exits; the loop and its safety gates are fully
-exercised by the headless tests regardless.
+Both backends share the same tools, system prompt, and the `risk.ts` confirmation policy.
 
 ## Build & run
 
@@ -111,10 +128,11 @@ Windows install). No external build toolchain.
 
 ## Status
 
-The computer-use layer, the permission layer, and the standalone agent loop work end to end: observation
-auto-approves, state-changing actions prompt, the classifier and the loop are unit-tested headlessly
-(`npm test`), and CI builds the helper, typechecks, and runs the tests on Windows. Remaining roadmap items are
-in `references/security-design.md` §4 (self-input `LLKHF_INJECTED` rejection, encrypted task history).
+Works end to end. The no-key Claude Code backend was verified driving the real desktop (reading the open-window
+list through the MCP tools with no API key, subscription auth only). The computer-use layer, the permission
+layer, and the SDK agent loop are in place; the classifier and the loop are unit-tested headlessly (`npm test`),
+and CI builds the helper, typechecks, and runs the tests on Windows. Remaining roadmap items are in
+`references/security-design.md` §4 (self-input `LLKHF_INJECTED` rejection, encrypted task history).
 
 ## License
 
