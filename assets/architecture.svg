@@ -1,0 +1,83 @@
+<svg width="960" height="380" viewBox="0 0 960 380" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Architecture: you type a task into the claudedive app, which hands it to a warm Claude Code process (Opus). Claude calls the MCP server, which talks to the C# helper. The helper reads UI Automation trees, sends input or pastes, watches for changes, hooks system events, and captures screenshots only when needed.">
+  <style>
+    text { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
+    .t { fill: #EAF3F7; font-size: 15px; font-weight: 700; }
+    .s { fill: #8AA7B9; font-size: 12px; }
+    .box { fill: #0F2536; stroke: #1F3E58; }
+    .hot { fill: #123845; stroke: #1A9FB4; }
+    .arrow { stroke: #5D7A8C; stroke-width: 1.5; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#5D7A8C"/>
+    </marker>
+  </defs>
+  <rect width="960" height="380" rx="22" fill="#0B1A2B"/>
+  <rect x="0.5" y="0.5" width="959" height="379" rx="21.5" stroke="#1F3E58"/>
+
+  <!-- local, millisecond layer -->
+  <path d="M610 22 H926 Q940 22 940 36 V304 Q940 318 926 318 H34 Q20 318 20 304 V182 Q20 168 34 168 H582 Q596 168 596 154 V36 Q596 22 610 22 Z" stroke="#E8805A" stroke-opacity="0.55" stroke-dasharray="6 6"/>
+  <text x="926" y="44" fill="#F2A98C" font-size="12" font-weight="600" text-anchor="end">LOCAL · MILLISECONDS</text>
+
+  <!-- top row -->
+  <rect class="box" x="30" y="56" width="140" height="72" rx="12"/>
+  <text class="t" x="100" y="87" text-anchor="middle">You</text>
+  <text class="s" x="100" y="107" text-anchor="middle">type a task, Enter</text>
+
+  <rect class="box" x="204" y="56" width="168" height="72" rx="12"/>
+  <text class="t" x="288" y="87" text-anchor="middle">claudedive app</text>
+  <text class="s" x="288" y="107" text-anchor="middle">floating command bar</text>
+
+  <rect class="hot" x="406" y="56" width="168" height="72" rx="12"/>
+  <text class="t" x="490" y="87" text-anchor="middle">Claude Code CLI</text>
+  <text class="s" x="490" y="107" text-anchor="middle">Opus · warm · no API key</text>
+
+  <rect class="box" x="616" y="56" width="140" height="72" rx="12"/>
+  <text class="t" x="686" y="87" text-anchor="middle">MCP server</text>
+  <text class="s" x="686" y="107" text-anchor="middle">tools + run_script</text>
+
+  <rect class="box" x="790" y="56" width="136" height="72" rx="12"/>
+  <text class="t" x="858" y="87" text-anchor="middle">helper (C#)</text>
+  <text class="s" x="858" y="107" text-anchor="middle">JSON lines</text>
+
+  <path class="arrow" d="M172 92 H200" marker-end="url(#a)"/>
+  <path class="arrow" d="M374 92 H402" marker-end="url(#a)"/>
+  <path class="arrow" d="M578 92 H612" marker-start="url(#a)" marker-end="url(#a)"/>
+  <path class="arrow" d="M760 92 H786" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text class="s" x="595" y="80" text-anchor="middle">MCP</text>
+
+  <!-- fan-out bus -->
+  <path class="arrow" d="M858 130 V150 H114 V186" marker-end="url(#a)"/>
+  <path class="arrow" d="M296 150 V186" marker-end="url(#a)"/>
+  <path class="arrow" d="M478 150 V186" marker-end="url(#a)"/>
+  <path class="arrow" d="M660 150 V186" marker-end="url(#a)"/>
+  <path class="arrow" d="M842 150 V186" marker-end="url(#a)"/>
+
+  <!-- bottom row: what the helper does -->
+  <rect class="box" x="34" y="190" width="160" height="96" rx="12"/>
+  <text class="t" x="114" y="220" text-anchor="middle">UI Automation</text>
+  <text class="s" x="114" y="242" text-anchor="middle">indexed tree as text</text>
+  <text class="s" x="114" y="260" text-anchor="middle">diffs between reads</text>
+
+  <rect class="box" x="216" y="190" width="160" height="96" rx="12"/>
+  <text class="t" x="296" y="220" text-anchor="middle">Input</text>
+  <text class="s" x="296" y="242" text-anchor="middle">click · keys · scroll</text>
+  <text class="s" x="296" y="260" text-anchor="middle">atomic paste typing</text>
+
+  <rect class="hot" x="398" y="190" width="160" height="96" rx="12"/>
+  <text class="t" x="478" y="220" text-anchor="middle">Change watcher</text>
+  <text class="s" x="478" y="242" text-anchor="middle">64×40 signature</text>
+  <text class="s" x="478" y="260" text-anchor="middle">changed? settled?</text>
+
+  <rect class="hot" x="580" y="190" width="160" height="96" rx="12"/>
+  <text class="t" x="660" y="220" text-anchor="middle">WinEvent hooks</text>
+  <text class="s" x="660" y="242" text-anchor="middle">dialogs · titles</text>
+  <text class="s" x="660" y="260" text-anchor="middle">foreground · menus</text>
+
+  <rect class="box" x="762" y="190" width="160" height="96" rx="12"/>
+  <text class="t" x="842" y="220" text-anchor="middle">PrintWindow</text>
+  <text class="s" x="842" y="242" text-anchor="middle">screenshot only when</text>
+  <text class="s" x="842" y="260" text-anchor="middle">the tree isn't enough</text>
+
+  <text x="40" y="352" fill="#8AA7B9" font-size="13">Perception happens locally, in milliseconds. Claude receives text results (tree diffs, events, a settle signal), not a stream of frames.</text>
+</svg>

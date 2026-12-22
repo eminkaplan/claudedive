@@ -19,7 +19,9 @@ npm run smoke        # end-to-end over MCP (needs a desktop session + an open Ch
 
 | Path | What |
 |------|------|
-| `helper/*.cs` | C# helper: UI Automation, SendInput, screenshots. Built by `scripts/build-helper.ps1`. |
+| `helper/*.cs` | C# helper: UI Automation (`Tree`), input (`Input`, `Clip`), change watcher (`Watch`), system events (`Events`), screenshots (`Capture`). Built by `scripts/build-helper.ps1`. |
+| `app/` | Electron command bar; `profile.cjs` is how the agent (Claude Code CLI) is launched. |
+| `bench/` | Latency benchmark: fixed tasks verified against the screen. `npm run bench -- --warm`. |
 | `src/server.ts` | MCP server exposing the tools + `run_script` code mode. |
 | `src/helper-client.ts` | Spawns the helper, serializes the JSON-lines protocol. |
 | `src/risk.ts` | Risk classifier (the confirmation policy, as code). Unit-tested. |
@@ -35,7 +37,7 @@ npm run smoke        # end-to-end over MCP (needs a desktop session + an open Ch
   protections of, another automation agent. See `references/security-design.md` §3.
 - **No personal data in the repo.** `out/` (screenshots, logs) is gitignored; keep it that way.
 - Keep the helper dependency-free (framework assemblies only) so it builds on a bare Windows install.
-- Run `npm run typecheck && npm test` before opening a PR.
+- Run `npm run typecheck && npm test` before opening a PR. If the change can affect latency, include `npm run bench` numbers from before and after.
 
 ## Commit messages
 
