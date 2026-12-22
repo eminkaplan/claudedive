@@ -51,7 +51,7 @@ test("runs read-only tool without confirmation, then terminates on done", async 
   assert.equal(res.summary, "found Notepad");
 });
 
-test("mutating action asks, and runs when confirmed", async () => {
+test("ordinary UI control runs without a confirmation prompt", async () => {
   const helper = recordingHelper();
   const seen: ConfirmRequest[] = [];
   const brain = scriptedBrain([
@@ -62,20 +62,21 @@ test("mutating action asks, and runs when confirmed", async () => {
     brain, helper, task: "click it",
     confirmer: async (r) => { seen.push(r); return true; },
   });
-  assert.equal(seen.length, 1);
-  assert.equal(seen[0].tool, "click");
-  assert.match(seen[0].reason, /changes state/);
+  assert.equal(seen.length, 0, "a click must not ask");
   assert.deepEqual(helper.calls.map((c) => c.name), ["click"]);
   assert.equal(res.summary, "clicked");
 });
 
-test("declined action never reaches the helper and is reported as error", async () => {
+test("a sensitive action asks, and a declined one never reaches the helper", async () => {
   const helper = recordingHelper();
+  const seen: ConfirmRequest[] = [];
   const brain = scriptedBrain([
-    msg([tu("a", "type_text", { window: 1, element: 2, text: "secret" })]),
+    msg([tu("a", "type_text", { window: 1, element: 2, text: "hunter2", allow_sensitive: true })]),
     msg([tu("b", "done", { summary: "stopped", blocked: true })]),
   ]);
-  const res = await runAgent({ brain, helper, task: "type", confirmer: deny });
+  const res = await runAgent({ brain, helper, task: "type a secret", confirmer: async (r) => { seen.push(r); return false; } });
+  assert.equal(seen.length, 1);
+  assert.match(seen[0].reason, /secret/i);
   assert.deepEqual(helper.calls, [], "declined tool must not be dispatched");
   const toolResult = res.messages.find((m) => m.role === "user" && Array.isArray(m.content) && (m.content as any[]).some((c) => c.type === "tool_result"));
   const block = (toolResult!.content as any[]).find((c) => c.type === "tool_result");
