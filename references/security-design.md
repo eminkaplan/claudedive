@@ -134,6 +134,12 @@ uygulamasının abonelik oturumunu kullanması gibi. Bu modda onaylar Claude Cod
 `.claude/settings.json` allow-list + guard hook) çözülür; okuma araçları otomatik onaylı, mutasyon insana sorulur.
 Gerçek masaüstünde salt-okunur bir görevle (açık pencere listesi) uçtan uca doğrulandı.
 
+**Ön-onay (Tier C):** Kullanıcının isteği bir eylemi açıkça yetkilendirdiğinde o eylem zaten onaylıdır. Başsız/otonom
+koşular için operatör `CLAUDEDIVE_PREAPPROVE` (araç adları listesi veya `*`) ile o koşuya özel mutasyonları ön-onaylar;
+guard hook bunları geçirir. Yazılan sırları (Tier A) asla kapsamaz — parola her zaman insana devredilir. Canlı doğrulama
+(22.12.2026): anahtarsız ajan, ön-onaysız denemede guard tarafından durduruldu (model aşmayı reddetti), açık ön-onayla
+Chrome'da yeni sekmede eminnet.com.tr'yi açıp başlığı doğruladı.
+
 **Henüz yok (yol haritası):** kendi girişinde `LLKHF_INJECTED` reddi (3.3a); şifreli görev geçmişi (Skydive'ın yaptığı gibi).
 
 ---

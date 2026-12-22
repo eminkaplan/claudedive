@@ -12,11 +12,22 @@ const SCRIPT_READONLY = /\bui\.(list_windows|list_apps|get_window_state|screensh
 const SCRIPT_ANY_UI = /\bui\.(\w+)\s*\(/g;
 const strip = (name) => String(name).replace(/^.*__/, "");
 
+// Per-run pre-approval (Tier C): the operator explicitly authorized some actions for this run.
+// CLAUDEDIVE_PREAPPROVE="*" pre-approves all mutating actions; or a comma list of tool base names.
+// Never covers the Tier A secret case below — typing passwords always hands off to a human.
+function preapproved(tool) {
+  const v = (process.env.CLAUDEDIVE_PREAPPROVE || "").trim();
+  if (!v) return false;
+  if (v === "*" || v.toLowerCase() === "all") return true;
+  return v.split(/[,\s]+/).map((s) => s.trim()).includes(tool);
+}
+
 function classify(toolName, args = {}) {
   const tool = strip(toolName);
   if (READ_ONLY.has(tool) || BENIGN.has(tool)) return { decision: "allow", reason: "read-only / no persistent effect" };
   if ((tool === "type_text" || tool === "set_value") && args.allow_sensitive)
     return { decision: "ask", reason: "typing a secret into a field (Tier A); confirm the user approved this exact field" };
+  if (preapproved(tool)) return { decision: "allow", reason: `pre-approved for this run (CLAUDEDIVE_PREAPPROVE)` };
   if (tool === "run_script") {
     const code = String(args.code ?? "");
     const all = code.match(SCRIPT_ANY_UI) ?? [];
