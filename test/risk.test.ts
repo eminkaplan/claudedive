@@ -1,50 +1,43 @@
-// Headless unit tests for the risk classifier. Run: node --test
+// Headless unit tests for the control-first risk classifier. Run: node --test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classify } from "../src/risk.ts";
 
 const mcp = (t: string) => `mcp__claudedive-ui__${t}`;
+const CONTROL = ["launch_app", "click", "type_text", "press_key", "set_value", "scroll", "drag", "secondary_action"];
 
 test("observation is auto-approved", () => {
-  for (const t of ["list_windows", "list_apps", "get_window_state", "screenshot", "focused"]) {
+  for (const t of ["list_windows", "list_apps", "get_window_state", "screenshot", "focused", "activate_window"]) {
     assert.equal(classify(mcp(t)).decision, "allow", t);
   }
 });
 
-test("focus-only actions are allowed", () => {
-  assert.equal(classify(mcp("activate_window")).decision, "allow");
+test("UI control runs without asking (the tool's purpose)", () => {
+  for (const t of CONTROL) assert.equal(classify(mcp(t)).decision, "allow", t);
 });
 
-test("mutating UI actions ask", () => {
-  for (const t of ["click", "type_text", "press_key", "set_value", "scroll", "drag", "secondary_action"]) {
-    assert.equal(classify(mcp(t)).decision, "ask", t);
-  }
+test("launching an app is allowed", () => {
+  assert.equal(classify(mcp("launch_app"), { app: "mspaint" }).decision, "allow");
 });
 
-test("launch_app asks (Tier C)", () => {
-  const r = classify(mcp("launch_app"), { app: "notepad" });
-  assert.equal(r.decision, "ask");
-  assert.equal(r.tier, "C");
+test("observe-only withholds every state-changing tool", () => {
+  for (const t of CONTROL) assert.equal(classify(mcp(t), {}, { observeOnly: true }).decision, "ask", t);
 });
 
-test("typing a secret is Tier A and asks", () => {
+test("typing a secret always hands off to a human (Tier A), even in control mode", () => {
   const r = classify(mcp("type_text"), { text: "x", allow_sensitive: true });
   assert.equal(r.tier, "A");
   assert.equal(r.decision, "ask");
+  assert.equal(classify(mcp("set_value"), { value: "x", allow_sensitive: true }).decision, "ask");
 });
 
-test("run_script with only read-only ui.* calls is allowed", () => {
-  const code = "const w = await ui.list_windows(); await ui.get_window_state({window:w[0].id}); return w";
-  assert.equal(classify(mcp("run_script"), { code }).decision, "allow");
-});
-
-test("run_script with any mutating ui.* call asks", () => {
-  const code = "await ui.click({window:1,element:2}); await ui.get_window_state({window:1})";
-  assert.equal(classify(mcp("run_script"), { code }).decision, "ask");
-});
-
-test("empty run_script asks (no read-only calls detected)", () => {
-  assert.equal(classify(mcp("run_script"), { code: "return 1" }).decision, "ask");
+test("run_script runs as UI control; observe-only withholds a mutating script", () => {
+  const ro = "const w = await ui.list_windows(); await ui.get_window_state({window:w[0].id}); return w";
+  const mut = "await ui.click({window:1,element:2}); await ui.get_window_state({window:1})";
+  assert.equal(classify(mcp("run_script"), { code: ro }).decision, "allow");
+  assert.equal(classify(mcp("run_script"), { code: mut }).decision, "allow");
+  assert.equal(classify(mcp("run_script"), { code: ro }, { observeOnly: true }).decision, "allow", "read-only script still allowed");
+  assert.equal(classify(mcp("run_script"), { code: mut }, { observeOnly: true }).decision, "ask");
 });
 
 test("unknown tool asks", () => {
@@ -53,5 +46,5 @@ test("unknown tool asks", () => {
 
 test("bare tool names (no mcp prefix) classify too", () => {
   assert.equal(classify("get_window_state").decision, "allow");
-  assert.equal(classify("click").decision, "ask");
+  assert.equal(classify("click").decision, "allow");
 });

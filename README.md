@@ -17,7 +17,8 @@ the top of the screen — modeled on Skydive. Type a task, press Enter, and the 
 live trace. **Alt+Space** shows/hides it.
 
 - **No API key.** The brain is your installed Claude Code CLI (your subscription).
-- **Safe / Auto.** Starts in **Safe** mode (observe only). Flip to **Auto** to let it perform actions.
+- **Control by default.** Operating the PC is the point — it launches apps, clicks, types and draws without
+  nagging. Flip to **Observe** when you only want it to look and report.
 - **Speaks your language.** The UI auto-detects the OS locale (English and Turkish), and the agent replies in it.
 
 The UI design source is [`design/claudedive-ui.html`](design/claudedive-ui.html); the live app is in [`app/`](app/).
@@ -49,23 +50,23 @@ Key ideas borrowed from Skydive and rebuilt on Claude:
 
 ## Safety
 
-The value of a computer-use agent is in the layer between the model and the machine, and most of that layer
-is safety. claudedive enforces it in three places, not just prose:
+claudedive is a PC-control tool, so its safety model is **control-first**: ordinary UI control is the job and
+runs without friction; only the genuinely dangerous is gated.
 
-1. **Confirmation policy** — a four-tier model (hand-off / confirm-every-time / confirm-unless-pre-approved /
-   free) in [`.claude/skills/claudedive-windows/SKILL.md`](.claude/skills/claudedive-windows/SKILL.md).
-2. **Deterministic permission layer** — [`.claude/settings.json`](.claude/settings.json) auto-approves the
-   read-only tools (`get_window_state`, `screenshot`, `list_windows`, …) and lets every state-changing action
-   fall to a human prompt. A PreToolUse hook ([`hooks/claudedive-guard.mjs`](hooks/claudedive-guard.mjs))
-   classifies each call (see [`src/risk.ts`](src/risk.ts)): observation is allowed, mutating actions ask, and
-   `run_script` is allowed only when it contains no mutating `ui.*` calls.
+1. **Control-first policy** — [`.claude/skills/claudedive-windows/SKILL.md`](.claude/skills/claudedive-windows/SKILL.md):
+   launch apps, click, type, draw and navigate freely; stop and confirm only before destructive, irreversible or
+   sensitive actions the task didn't ask for (deleting data, payments, sending messages, system/security
+   settings); hand passwords off to a human.
+2. **Deterministic permission layer** — the PreToolUse hook ([`hooks/claudedive-guard.mjs`](hooks/claudedive-guard.mjs),
+   mirroring [`src/risk.ts`](src/risk.ts)) allows observation and UI control, hands off typed secrets, and
+   enforces an **Observe-only** run (`CLAUDEDIVE_OBSERVE_ONLY=1`) that withholds every state-changing tool.
+   Semantic danger (a *Delete* click vs a brush stroke) can't be told from a tool name, so that judgment lives
+   with the model, not a static rule.
 3. **Hard refusals in the helper** — password fields reject typed input unless explicitly approved; input over
    the wrong window is refused.
 
 claudedive also respects an **agent-to-agent boundary**: it will not drive the command input of another
-automation agent. When a target deliberately rejects synthesized input, that is a control to respect, not an
-obstacle. See [`references/security-design.md`](references/security-design.md) for the full model and the
-findings behind it.
+automation agent. See [`references/security-design.md`](references/security-design.md) for the full model.
 
 ## Worked example
 
@@ -81,8 +82,8 @@ await ui.press_key({ window: w.id, key: "Return" });
 return await ui.get_window_state({ window: w.id, query: "GigaPon" });
 ```
 
-Observation steps auto-approve; `set_value` and `press_key` prompt you once each (Tier B), because they change
-state. Navigating and reading never do.
+Observation and ordinary UI control (`set_value`, `press_key`, clicks) just run — operating the app is the point.
+Only genuinely dangerous steps are gated, and typed secrets hand off to you.
 
 ## Standalone agent
 
@@ -117,9 +118,9 @@ The loop (`src/agent/`) is **observe → ask Claude → confirm → act → repe
 
 - **Brain-agnostic.** `makeAnthropicBrain()` uses Claude (Opus 5.5, adaptive thinking, streaming); the loop only
   sees a `Brain` interface, so it is tested headlessly with a scripted mock brain (`test/agent-loop.test.ts`).
-- **Confirmation enforced in the loop.** Every tool call is classified by `src/risk.ts`; state-changing actions
-  pause for a terminal `y/N` prompt, and a declined action is reported back to the model — it never reaches the
-  desktop.
+- **Control-first, with a gate for the dangerous.** Every tool call is classified by `src/risk.ts`; UI control
+  runs, typed secrets pause for a terminal `y/N` prompt, and a declined action is reported back to the model —
+  it never reaches the desktop.
 - **Screenshots feed the model.** `get_window_state` results carry the numbered tree *and* the screenshot image.
 - **Stuck budget.** The system prompt tells the model to call `done(blocked=true)` on a concrete blocker instead
   of looping; the loop also has a hard step limit.
