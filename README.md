@@ -95,18 +95,9 @@ brain-agnostic and unit-tested with a scripted mock model.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    U(["You: 'open Calculator and compute 25 × 4'"]) --> B["claudedive app<br/>floating command bar"]
-    B -->|"task (warm process)"| C["Claude Code CLI<br/>Opus · your subscription"]
-    C <-->|"MCP tools"| S["MCP server<br/>src/server.ts<br/>+ run_script code mode"]
-    S <-->|"JSON lines"| H["helper (C#)<br/>bin/claudedive-helper.exe"]
-    H --> UIA["UI Automation<br/>indexed tree + diffs"]
-    H --> IN["SendInput / paste<br/>click · type · keys"]
-    H --> W["Change watcher<br/>changed? settled?"]
-    H --> EV["WinEvent hooks<br/>dialogs · titles · focus"]
-    H --> CAP["PrintWindow<br/>screenshot, only if needed"]
-```
+<p align="center">
+  <img src="assets/architecture.svg" alt="Architecture: the app hands your task to a warm Claude Code process; Claude calls the MCP server, which drives the C# helper: UI Automation, input, change watcher, WinEvent hooks, and screenshots only when needed" width="100%">
+</p>
 
 1. **Observe as text.** `get_window_state` returns the window's accessibility tree with stable `[index]`
    numbers. The second read returns only what changed (`+` added, `~` changed, `-` removed).
@@ -188,7 +179,7 @@ helper/       C# UI-automation helper: Tree, Input, Watch, Events, Clip, Capture
 bench/        latency benchmark (tasks + runner)
 hooks/        Claude Code PreToolUse guard
 references/   security design, latency research
-assets/       logo, banner, demo
+assets/       logo, banner, demo, diagrams
 ```
 
 ## Roadmap
