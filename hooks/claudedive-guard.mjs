@@ -5,10 +5,10 @@
 // imports so the hook fails open on error (deferring to Claude Code's own permission defaults).
 import { readFileSync } from "node:fs";
 
-const READ_ONLY = new Set(["list_windows", "list_apps", "get_window_state", "screenshot", "focused"]);
+const READ_ONLY = new Set(["list_windows", "list_apps", "get_window_state", "wait_for_change", "events", "screenshot", "focused"]);
 const BENIGN = new Set(["activate_window", "wait", "move"]);
 const CONTROL = new Set(["launch_app", "click", "type_text", "press_key", "set_value", "scroll", "drag", "secondary_action"]);
-const SCRIPT_READONLY = /\bui\.(list_windows|list_apps|get_window_state|screenshot|focused|wait|activate_window|move)\s*\(/g;
+const SCRIPT_READONLY = /\bui\.(list_windows|list_apps|get_window_state|wait_for_change|events|screenshot|focused|wait|activate_window|move)\s*\(/g;
 const SCRIPT_ANY_UI = /\bui\.(\w+)\s*\(/g;
 const strip = (name) => String(name).replace(/^.*__/, "");
 const observeOnly = () => /^(1|true|yes)$/i.test(String(process.env.CLAUDEDIVE_OBSERVE_ONLY || "").trim());

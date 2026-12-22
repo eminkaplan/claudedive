@@ -30,14 +30,29 @@ function stateContent(st: any): Content[] {
     lines.push(a.tree.trimEnd() || "(no accessible elements; use the screenshot and x/y)");
   }
   if (st.screenshot) lines.push(shotLine(st.screenshot));
+  else if (st.screenshot_omitted) lines.push("(no screenshot: the tree describes this window; pass include_screenshot=true only if you must see it)");
   out.push(text(lines.join("\n")));
   if (st.screenshot) out.push(image(st.screenshot));
   return out;
 }
 
+// System events since the previous tool call (dialogs/windows opening or closing, title changes, foreground
+// switches, menus), appended to every result so the model notices them without re-observing.
+let eventSeq = 0;
+async function eventLines(): Promise<Content[]> {
+  try {
+    const r = await helper.call("events", { since: eventSeq });
+    eventSeq = r.latest;
+    const evs = (r.events as any[]).slice(-8);
+    if (!evs.length) return [];
+    return [text("events since last call:\n" + evs.map((e) =>
+      `- ${e.kind}${e.title ? ` "${e.title}"` : ""}${e.app ? ` (${e.app})` : ""} window ${e.window}`).join("\n"))];
+  } catch { return []; }
+}
+
 async function run(fn: () => Promise<Content[]>) {
-  try { return { content: await fn() }; }
-  catch (e: any) { return { content: [text(`error: ${e.message}`)], isError: true }; }
+  try { return { content: [...await fn(), ...await eventLines()] }; }
+  catch (e: any) { return { content: [text(`error: ${e.message}`), ...await eventLines()], isError: true }; }
 }
 
 // Optional follow-up observation after an action, saving a round trip (Skydive batches the same way).
@@ -95,12 +110,13 @@ server.registerTool("activate_window", {
 
 server.registerTool("get_window_state", {
   description:
-    "Observe a window: indexed accessibility tree (click/type by [index]) plus a screenshot. Works on windows behind others. " +
+    "Observe a window as an indexed accessibility tree (click/type by [index]). Works on windows behind others. " +
     "After the first call the tree is returned as a diff (+ added, ~ changed, - removed). Indexes stay stable for the same element. " +
-    "Call it after actions that change the UI instead of guessing; the runtime waits for the UI to settle.",
+    "A screenshot is attached only when the tree can't describe the window (canvas, game, remote desktop) or you pass include_screenshot=true. " +
+    "After input the runtime waits until the window stops changing before reading it.",
   inputSchema: {
     window: windowArg,
-    include_screenshot: z.boolean().optional().describe("default true"),
+    include_screenshot: z.boolean().optional().describe("default: only when the tree is too sparse to describe the window"),
     include_text: z.boolean().optional().describe("default true"),
     mode: z.enum(["auto", "full", "diff"]).optional().describe("auto (default) sends a diff when it is smaller"),
     query: z.string().optional().describe("Only elements whose line contains this text, plus their ancestors"),
@@ -109,6 +125,25 @@ server.registerTool("get_window_state", {
   },
   annotations: { readOnlyHint: true },
 }, (a) => run(async () => stateContent(await helper.call("get_window_state", a))));
+
+server.registerTool("wait_for_change", {
+  description:
+    "Wait, watching locally, until the window changes and settles (relative to just before your last input to it), " +
+    "or until until_text appears in its title or accessibility tree — e.g. a page or dialog finishing loading. Returns the new state " +
+    "(tree diff, no screenshot unless asked). Use it instead of sleeping or observing repeatedly.",
+  inputSchema: {
+    window: windowArg,
+    until_text: z.string().optional().describe("Wait for this text (case-insensitive) instead of any change"),
+    timeout_ms: z.number().int().optional().describe("default 8000, max 30000"),
+    stable_ms: z.number().int().optional().describe("With until_text: give up early once the window has been still this long (default 1500; 0 = wait the full timeout, e.g. for a slow download)"),
+    include_screenshot: z.boolean().optional(),
+  },
+  annotations: { readOnlyHint: true },
+}, (a) => run(async () => {
+  const r = await helper.call("wait_for_change", a, 35000);
+  const head = text(`wait: ${r.result} after ${r.waited_ms} ms`);
+  return r.window ? [head, ...stateContent(r)] : [head];
+}));
 
 server.registerTool("screenshot", {
   description: "Screenshot of one window (occlusion-safe) or, without window, the whole desktop. Coordinates on it can be used with screenshot_id.",
@@ -128,11 +163,15 @@ server.registerTool("click", {
 }, (a) => run(async () => withAfter(a, await helper.call("click", a))));
 
 server.registerTool("type_text", {
-  description: "Type text (any Unicode, incl. Turkish) into the focused control, or into element after focusing it. Refuses password fields unless allow_sensitive.",
+  description:
+    "Type text (any Unicode, incl. Turkish and emoji) into the focused control, or into element after focusing it. A trailing \\n presses Enter. " +
+    "Text is pasted atomically (clipboard borrowed and restored, kept out of clipboard history) or typed as keys; text with tabs is always typed. " +
+    "Refuses password fields unless allow_sensitive (secrets are always typed, never pasted).",
   inputSchema: {
     window: windowArg.optional(),
     element: z.number().int().optional(),
     text: z.string(),
+    mode: z.enum(["auto", "keys", "paste"]).optional().describe("auto (default): paste 3+ characters, keys otherwise. keys for games/terminals that ignore paste"),
     allow_sensitive: z.boolean().optional().describe("Only after the user explicitly approved typing a secret here"),
     ...after,
   },
@@ -183,12 +222,13 @@ const sandbox: Record<string, unknown> = {
   sleep: (ms: number) => new Promise((r) => setTimeout(r, Math.min(ms, 30000))),
   console: { log: (...v: unknown[]) => outputs.push(text(v.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" "))) },
 };
-const COMMANDS = ["list_windows", "list_apps", "launch_app", "activate_window", "get_window_state", "screenshot", "focused", "click",
-  "move", "drag", "scroll", "press_key", "type_text", "set_value", "secondary_action", "wait"];
+const COMMANDS = ["list_windows", "list_apps", "launch_app", "activate_window", "get_window_state", "wait_for_change", "events", "screenshot",
+  "focused", "click", "move", "drag", "scroll", "press_key", "type_text", "set_value", "secondary_action", "wait"];
 sandbox.ui = Object.fromEntries(COMMANDS.map((c) => [c, async (args: Record<string, unknown> = {}) => {
   const r = await helper.call(c, args);
   // Observations display themselves, like Skydive's REPL; pass emit:false to suppress.
-  if ((c === "get_window_state") && args.emit !== false) outputs.push(...stateContent(r));
+  if (c === "wait_for_change" && args.emit !== false) outputs.push(text(`wait: ${r.result} after ${r.waited_ms} ms`));
+  if ((c === "get_window_state" || (c === "wait_for_change" && r.window)) && args.emit !== false) outputs.push(...stateContent(r));
   if (c === "screenshot" && args.emit !== false) { outputs.push(text(shotLine(r))); outputs.push(image(r)); }
   return r;
 }]));
@@ -197,10 +237,10 @@ const context = vm.createContext(sandbox);
 server.registerTool("run_script", {
   description:
     "Code mode: run async JavaScript that drives the UI in several steps in one call. Globals: ui.<command>(args) for every tool above " +
-    "(list_windows, get_window_state, click, type_text, press_key, scroll, set_value, secondary_action, launch_app, screenshot, focused, wait), " +
+    "(list_windows, get_window_state, wait_for_change, click, type_text, press_key, scroll, set_value, secondary_action, launch_app, screenshot, focused), " +
     "write(value), show(screenshot), sleep(ms), and a persistent `state` object (top-level variables do not persist; use state.x). " +
     "get_window_state and screenshot results display automatically unless emit:false. Use `return` to output a final value. " +
-    "Batch predictable steps, then observe once at the end.",
+    "Batch predictable steps (launch, type, keys) and end with one get_window_state or wait_for_change.",
   inputSchema: { code: z.string(), timeout_ms: z.number().int().optional().describe("default 120000") },
 }, (a) => run(async () => {
   outputs.length = 0;

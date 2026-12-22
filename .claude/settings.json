@@ -4,6 +4,7 @@
       "mcp__claudedive-ui__list_windows",
       "mcp__claudedive-ui__list_apps",
       "mcp__claudedive-ui__get_window_state",
+      "mcp__claudedive-ui__wait_for_change",
       "mcp__claudedive-ui__screenshot",
       "mcp__claudedive-ui__focused",
       "mcp__claudedive-ui__activate_window"
