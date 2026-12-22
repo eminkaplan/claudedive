@@ -1,10 +1,16 @@
+<img src="assets/claudedive-icon.png" alt="claudedive" width="88" align="left">
+
 # claudedive
 
 A Claude-native desktop computer-use agent toolkit for Windows — an open-source take on the mechanism behind
 OpenAI's Skydive, built on Claude via the Model Context Protocol.
 
+<br clear="left">
+
 The design question it answers is not *what* such an agent does, but *how*: how a model observes and drives
 native Windows apps reliably, and how it does so safely. See [`references/security-design.md`](references/security-design.md).
+A design preview of the app UI (command bar, live observe→confirm→act session, the approval moment) is in
+[`design/claudedive-ui.html`](design/claudedive-ui.html).
 
 ## How it works
 
@@ -114,9 +120,13 @@ Both backends share the same tools, system prompt, and the `risk.ts` confirmatio
 
 ```powershell
 npm install
-npm run build        # compiles bin/claudedive-helper.exe with the C# compiler shipped in Windows
+npm run build        # compiles bin/claudedive-helper.exe and bin/claudedive.exe (C# compiler shipped in Windows)
 npm run smoke        # end-to-end check through the MCP protocol
 ```
+
+`npm run build` produces two executables: the **helper** (`claudedive-helper.exe`, the UI-automation backend) and
+the branded **launcher** (`claudedive.exe`, which just runs the agent CLI — `claudedive "<task>"`). The app icon
+lives in [`assets/`](assets/) as SVG, PNG, and a multi-size `.ico` embedded in the launcher.
 
 Register the server with Claude Code via `.mcp.json` (already in the repo). The agent behaviour and the
 confirmation policy live in `.claude/skills/claudedive-windows/SKILL.md`.
