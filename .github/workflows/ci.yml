@@ -38,6 +38,8 @@ jobs:
           if ($out2.hookSpecificOutput.permissionDecision -ne 'allow') { throw "guard hook did not allow a read-only action" }
           Write-Host "guard hook ok"
 
-      - name: Verify helper built
+      - name: Verify binaries built
         shell: pwsh
-        run: if (-not (Test-Path bin/claudedive-helper.exe)) { throw "helper exe missing" }
+        run: |
+          if (-not (Test-Path bin/claudedive-helper.exe)) { throw "helper exe missing" }
+          if (-not (Test-Path bin/claudedive.exe)) { throw "launcher exe missing" }
