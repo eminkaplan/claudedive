@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>claudedive</title>
+<style>
+  :root {
+    --bg: #0c1c2cf2; --surface: #102636; --surface-2: #163247; --line: #22425c;
+    --fg: #eaf3f7; --muted: #90adbe; --faint: #5f7d8f;
+    --accent: #2abccf; --accent-ink: #052730; --coral: #ea835d;
+    --ok: #46c48f; --warn: #e3ac54;
+    --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+    --ui: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; }
+  body { font-family: var(--ui); color: var(--fg); padding: 10px; -webkit-font-smoothing: antialiased; user-select: none; }
+  .app { background: var(--bg); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+    box-shadow: 0 22px 50px -18px rgba(0,0,0,.7); backdrop-filter: blur(14px); }
+
+  /* command bar (drag region) */
+  .bar { -webkit-app-region: drag; display: flex; align-items: center; gap: 11px; padding: 11px 12px 11px 15px; }
+  .bar .mark { width: 26px; height: 26px; flex: none; }
+  .bar form { flex: 1; min-width: 0; display: flex; }
+  .bar input { -webkit-app-region: no-drag; width: 100%; background: none; border: 0; outline: none;
+    color: var(--fg); font: inherit; font-size: 15px; }
+  .bar input::placeholder { color: var(--faint); }
+  .ctl { -webkit-app-region: no-drag; display: flex; align-items: center; gap: 8px; flex: none; }
+
+  .auto { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .auto .sw { width: 34px; height: 20px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); position: relative; transition: background .15s; }
+  .auto .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
+  .auto.on .sw { background: color-mix(in srgb, var(--coral) 55%, transparent); border-color: var(--coral); }
+  .auto.on .sw::after { transform: translateX(14px); background: #fff; }
+  .auto.on { color: var(--coral); }
+
+  button { font: inherit; cursor: pointer; border: 0; }
+  .run { background: var(--accent); color: var(--accent-ink); font-weight: 650; font-size: 13.5px; height: 34px; padding: 0 16px; border-radius: 9px; display: flex; align-items: center; gap: 7px; }
+  .run:disabled { opacity: .5; cursor: default; }
+  .icon { width: 32px; height: 32px; border-radius: 8px; background: var(--surface-2); color: var(--muted); display: grid; place-items: center; }
+  .icon:hover { color: var(--fg); }
+
+  /* session */
+  .session { border-top: 1px solid var(--line); max-height: 60vh; overflow-y: auto; padding: 8px; display: none; }
+  .session.show { display: block; }
+  .row { display: grid; grid-template-columns: 20px 1fr; gap: 9px; padding: 7px 9px; border-radius: 9px; align-items: start; }
+  .row .d { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; margin-top: 1px; flex: none; }
+  .d.obs { background: #12353f; color: var(--accent); }
+  .d.act { background: #2b2a16; color: var(--warn); }
+  .d.ok { background: #123528; color: var(--ok); }
+  .d.err { background: #35171a; color: #e06a6a; }
+  .row .main { min-width: 0; }
+  .row .l1 { font-size: 13px; display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; }
+  .row .l1 b { font-weight: 650; }
+  .tool { font-family: var(--mono); font-size: 11.5px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+  .row .args { color: var(--muted); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+  .row.text .main { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+  .row.done .main { font-size: 13px; }
+  .row.done .l1 b { color: var(--ok); }
+  .status { padding: 7px 12px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--faint); display: flex; align-items: center; gap: 8px; }
+  .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+  .status .dot.live { background: var(--ok); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+  .session::-webkit-scrollbar { width: 9px; } .session::-webkit-scrollbar-thumb { background: var(--line); border-radius: 9px; }
+</style>
+</head>
+<body>
+  <div class="app" id="app">
+    <div class="bar">
+      <svg class="mark" viewBox="0 0 512 512" aria-hidden="true">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E7490"/><stop offset=".55" stop-color="#0B2A45"/><stop offset="1" stop-color="#071A2E"/></linearGradient></defs>
+        <rect width="512" height="512" rx="116" fill="url(#g)"/>
+        <circle cx="256" cy="150" r="34" fill="#f1f8fa"/>
+        <path d="M188 214 L256 286 L324 214" fill="none" stroke="#eef6f8" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M96 356 H416" stroke="#E8805A" stroke-width="26" stroke-linecap="round"/>
+      </svg>
+      <form id="form">
+        <input id="task" type="text" autocomplete="off" autofocus>
+      </form>
+      <div class="ctl">
+        <label class="auto" id="autoWrap">
+          <span class="sw"></span><span id="autoLabel">Safe</span>
+          <input type="checkbox" id="auto" hidden>
+        </label>
+        <button class="run" id="run" type="button"><span id="runLabel">Run</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l12 8-12 8z"/></svg>
+        </button>
+        <button class="icon" id="close">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="session" id="session"></div>
+    <div class="status" id="statusBar" style="display:none"><span class="dot" id="sdot"></span><span id="stext">idle</span></div>
+  </div>
+
+<script>
+  // i18n — language comes from the OS locale, resolved in the main process and passed as ?lang=
+  var LANG = (new URLSearchParams(location.search).get("lang") === "tr") ? "tr" : "en";
+  var STR = {
+    en: {
+      placeholder: "Ask claudedive to do something on your screen…", run: "Run", safe: "Safe", auto: "Auto",
+      autoTitle: "Auto: perform actions without asking. Off = observe only.", hide: "Hide (Alt+Space)",
+      idle: "idle", ready: "ready", stopped: "stopped",
+      runningSafe: "running · safe (observe only)", runningAuto: "running · auto",
+      Observe: "Observe", Act: "Act", Done: "Done", Error: "Error", Stopped: "Stopped",
+    },
+    tr: {
+      placeholder: "claudedive'dan ekranında bir şey yapmasını iste…", run: "Çalıştır", safe: "Güvenli", auto: "Oto",
+      autoTitle: "Oto: eylemleri sormadan yapar. Kapalı = yalnızca gözlemler.", hide: "Gizle (Alt+Space)",
+      idle: "boşta", ready: "hazır", stopped: "durduruldu",
+      runningSafe: "çalışıyor · güvenli (yalnızca gözlem)", runningAuto: "çalışıyor · oto",
+      Observe: "Gözlemle", Act: "Uygula", Done: "Bitti", Error: "Hata", Stopped: "Durduruldu",
+    },
+  };
+  var T = STR[LANG];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var session = $("session"), statusBar = $("statusBar"), sdot = $("sdot"), stext = $("stext");
+  var input = $("task"), runBtn = $("run"), autoWrap = $("autoWrap"), autoChk = $("auto"), autoLabel = $("autoLabel");
+  var running = false;
+
+  // Apply static UI strings for the detected language
+  document.documentElement.lang = LANG;
+  input.placeholder = T.placeholder;
+  $("runLabel").textContent = T.run;
+  autoLabel.textContent = T.safe;
+  autoWrap.title = T.autoTitle;
+  $("close").title = T.hide;
+
+  // Auto / Safe toggle
+  autoWrap.addEventListener("click", function () {
+    autoChk.checked = !autoChk.checked;
+    autoWrap.classList.toggle("on", autoChk.checked);
+    autoLabel.textContent = autoChk.checked ? T.auto : T.safe;
+  });
+
+  function report() {
+    var h = document.body.scrollHeight;
+    if (window.cd) window.cd.resize(h);
+  }
+  new ResizeObserver(report).observe($("app"));
+
+  function iconFor(kind) { return { obs: "◎", act: "›", ok: "✓", err: "!", done: "■" }[kind] || "·"; }
+  var READONLY = { get_window_state: 1, list_windows: 1, list_apps: 1, screenshot: 1, focused: 1, activate_window: 1 };
+
+  function addRow(cls, dcls, html) {
+    var row = document.createElement("div");
+    row.className = "row " + cls;
+    row.innerHTML = '<span class="d ' + dcls + '">' + iconFor(dcls) + '</span><div class="main">' + html + "</div>";
+    session.appendChild(row);
+    session.scrollTop = session.scrollHeight;
+    return row;
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); }
+
+  function setStatus(live, text) {
+    statusBar.style.display = "flex";
+    sdot.className = "dot" + (live ? " live" : "");
+    stext.textContent = text;
+  }
+
+  function start() {
+    if (running) return;
+    var task = input.value.trim();
+    if (!task) return;
+    running = true;
+    runBtn.disabled = true;
+    session.innerHTML = "";
+    session.classList.add("show");
+    addRow("text", "obs", esc(task));
+    setStatus(true, (autoChk.checked ? T.runningAuto : T.runningSafe));
+    if (window.cd) window.cd.run(task, autoChk.checked);
+  }
+
+  runBtn.addEventListener("click", start);
+  $("form").addEventListener("submit", function (e) { e.preventDefault(); start(); });
+  $("close").addEventListener("click", function () { if (window.cd) window.cd.hide(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && window.cd) window.cd.hide(); });
+
+  if (window.cd) window.cd.onEvent(function (d) {
+    if (d.kind === "text") addRow("text", "obs", esc(d.text));
+    else if (d.kind === "tool") {
+      var ro = READONLY[d.name];
+      var args = d.input && Object.keys(d.input).length ? '<div class="args">' + esc(JSON.stringify(d.input)) + "</div>" : "";
+      addRow("tool", ro ? "obs" : "act", '<div class="l1"><b>' + (ro ? T.Observe : T.Act) + '</b><span class="tool">' + esc(d.name) + "</span></div>" + args);
+    } else if (d.kind === "done") {
+      addRow("done", "ok", '<div class="l1"><b>' + T.Done + '</b></div>' + (d.text ? '<div class="args" style="color:var(--fg)">' + esc(d.text) + "</div>" : ""));
+      finish(T.ready);
+    } else if (d.kind === "error") { addRow("tool", "err", '<div class="l1"><b>' + T.Error + '</b></div><div class="args">' + esc(d.text) + "</div>"); finish(T.stopped); }
+    else if (d.kind === "end") {
+      if (d.code !== 0 && d.err) addRow("tool", "err", '<div class="l1"><b>' + T.Stopped + '</b></div><div class="args">' + esc(d.err) + "</div>");
+      finish(d.code === 0 ? T.ready : T.stopped);
+    }
+  });
+
+  function finish(state) { running = false; runBtn.disabled = false; setStatus(false, state); input.select(); }
+
+  report();
+</script>
+</body>
+</html>

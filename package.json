@@ -10,7 +10,8 @@
     "test": "node --test",
     "agent": "node src/agent/cli.ts",
     "build:helper": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-helper.ps1",
-    "build:launcher": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-launcher.ps1"
+    "build:launcher": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-launcher.ps1",
+    "app": "electron app/main.cjs"
   },
   "keywords": [
     "mcp",
@@ -29,6 +30,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
     "typescript": "^7.1.2"
   },
   "repository": {
