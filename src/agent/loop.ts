@@ -1,7 +1,7 @@
 // The agent loop: observe -> ask the model -> confirm risky actions -> act -> repeat, until done.
 // Brain-agnostic (real Anthropic brain or a mock) and host-agnostic (readline confirmer or a stub).
 import type Anthropic from "@anthropic-ai/sdk";
-import { classify } from "../risk.ts";
+import { Guard, Refused } from "../guard.ts";
 import { DONE_TOOL, dispatch, type HelperLike, type ToolResultContent } from "./tools.ts";
 
 // A brain turns the running message history into the next assistant message.
@@ -10,7 +10,7 @@ export interface Brain {
   next(messages: Anthropic.MessageParam[]): Promise<Anthropic.Message>;
 }
 
-export interface ConfirmRequest { tool: string; input: Record<string, unknown>; reason: string; }
+export interface ConfirmRequest { tool: string; input: Record<string, unknown>; reason: string; detail: string }
 export type Confirmer = (req: ConfirmRequest) => Promise<boolean>;
 
 export type AgentEvent =
@@ -29,6 +29,7 @@ export interface RunOptions {
   confirmer: Confirmer;
   onEvent?: (e: AgentEvent) => void;
   maxSteps?: number;
+  observeOnly?: boolean;
 }
 
 export interface RunResult {
@@ -50,6 +51,13 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
   const maxSteps = opts.maxSteps ?? 40;
   const emit = (e: AgentEvent) => onEvent?.(e);
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: task }];
+  const guard = new Guard(helper, {
+    observeOnly: opts.observeOnly,
+    approve: (a) => {
+      emit({ type: "awaiting_confirmation", tool: a.tool, reason: a.reason });
+      return confirmer({ tool: a.tool, input: a.input, reason: a.reason, detail: a.detail });
+    },
+  });
 
   for (let step = 0; step < maxSteps; step++) {
     const reply = await brain.next(messages);
@@ -89,22 +97,12 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
         continue;
       }
 
-      const risk = classify(tu.name, input);
-      if (risk.decision === "ask") {
-        emit({ type: "awaiting_confirmation", tool: tu.name, reason: risk.reason });
-        const ok = await confirmer({ tool: tu.name, input, reason: risk.reason });
-        if (!ok) {
-          emit({ type: "denied", tool: tu.name });
-          results.push({ type: "tool_result", tool_use_id: tu.id, is_error: true, content: "User declined this action. Do not retry it; choose another approach or call done with blocked=true." });
-          continue;
-        }
-      }
-
       try {
-        const content = await dispatch(helper, tu.name, input);
+        const content = await dispatch(guard, tu.name, input);
         emit({ type: "tool_result", tool: tu.name, ok: true, preview: previewOf(content) });
         results.push({ type: "tool_result", tool_use_id: tu.id, content });
       } catch (e: any) {
+        if (e instanceof Refused) emit({ type: "denied", tool: tu.name });
         const msg = `error: ${e?.message ?? e}`;
         emit({ type: "tool_result", tool: tu.name, ok: false, preview: msg });
         results.push({ type: "tool_result", tool_use_id: tu.id, is_error: true, content: msg });

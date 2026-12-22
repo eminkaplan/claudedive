@@ -30,12 +30,13 @@ test("observe-only mode withholds state-changing tools but keeps observation", (
   const env = { CLAUDEDIVE_OBSERVE_ONLY: "1" };
   assert.equal(decide(mcp("get_window_state"), {}, env), "allow");
   assert.equal(decide(mcp("wait_for_change"), { window: 1 }, env), "allow");
-  assert.equal(decide(mcp("click"), { window: 1 }, env), "ask");
-  assert.equal(decide(mcp("launch_app"), { app: "mspaint" }, env), "ask");
+  assert.equal(decide(mcp("click"), { window: 1 }, env), "deny");
+  assert.equal(decide(mcp("launch_app"), { app: "mspaint" }, env), "deny");
 });
 
-test("typed secrets always hand off to a human (even in control mode)", () => {
-  assert.equal(decide(mcp("type_text"), { allow_sensitive: true, text: "x" }), "ask");
+test("the hook leaves the approval question to the server, which asks for every ui.* call too", () => {
+  assert.equal(decide(mcp("type_text"), { allow_sensitive: true, text: "x" }), "allow");
+  assert.equal(decide(mcp("run_script"), { code: "await ui.click({})" }), "allow");
 });
 
 test("non-claudedive tools are left to Claude Code (hook stays silent)", () => {

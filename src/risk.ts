@@ -1,10 +1,10 @@
-// Risk classification for claudedive tool calls — control-first.
-// claudedive exists to operate the PC, so normal UI control (launch apps, click, type, draw, navigate) runs
-// without friction. The deterministic layer blocks only what it can reliably recognize as sensitive: typing a
-// secret into a password field. Judgment about genuinely destructive or sensitive actions (deleting important
-// data, payments, sending messages on the user's behalf, system/security settings) lives in the model's policy
-// (SKILL.md / the agent system prompt), because a tool name alone can't tell a safe click from a dangerous one.
-// Pure and dependency-free so the Claude Code guard hook can inline the same logic.
+// What claudedive may do on its own, what needs a human, and what is refused — control-first.
+// Ordinary UI control (launch apps, click, type, draw, navigate) runs without friction: that is the job. This layer
+// decides on facts it can check: which command, its arguments, and which window receives the input. It never reads
+// script source. src/guard.ts applies it in front of every helper call, whether the call came from an MCP tool, from
+// ui.* inside run_script, or from the SDK loop. Judgment about destructive or sensitive actions the policy can't
+// recognize (deleting data, payments, sending messages) lives in the model's instructions (SKILL.md, system prompts).
+import { isShell, launchProblem, type Link } from "./launch-policy.ts";
 
 export type Tier = "A" | "B" | "C" | "D";
 export type Decision = "allow" | "ask" | "deny";
@@ -13,55 +13,74 @@ export interface Risk {
   tier: Tier;
   decision: Decision;
   reason: string;
+  remember?: string; // approving once covers later calls with the same key (this server process only)
 }
+
+// The window that will receive the input, as reported by the helper.
+export interface Target { window?: number; title?: string; app?: string; class?: string; stopped?: boolean }
 
 export interface Opts {
-  // Observe-only: a run where the agent may look but not act. Every state-changing tool is withheld.
-  observeOnly?: boolean;
+  observeOnly?: boolean; // look but don't touch: everything that changes the desktop is refused
+  target?: Target;
+  link?: Link | null;    // launch_app of a .lnk: where it points
 }
 
-// Observation — never changes state.
-const READ_ONLY = new Set(["list_windows", "list_apps", "get_window_state", "wait_for_change", "events", "screenshot", "focused"]);
-const BENIGN = new Set(["activate_window", "wait", "move"]);
-// The point of the tool: direct UI control. Allowed by default.
-const CONTROL = new Set(["launch_app", "click", "type_text", "press_key", "set_value", "scroll", "drag", "secondary_action"]);
+const READ_ONLY = new Set(["list_windows", "list_apps", "get_window_state", "wait_for_change", "events", "screenshot", "focused", "wait"]);
+const BENIGN = new Set(["activate_window", "move"]); // no lasting effect, but they do touch the desktop
+const INPUT = new Set(["click", "type_text", "press_key", "set_value", "scroll", "drag", "secondary_action"]);
 
-const strip = (name: string) => name.replace(/^mcp__[^_]+(?:[^_]*)*__/, "").replace(/^.*__/, "");
+export const COMMANDS = [...READ_ONLY, ...BENIGN, ...INPUT, "launch_app"];
+export const isInput = (cmd: string) => INPUT.has(cmd) || BENIGN.has(cmd);
 
-const SCRIPT_READONLY = /\bui\.(list_windows|list_apps|get_window_state|wait_for_change|events|screenshot|focused|wait|activate_window|move)\s*\(/g;
-const SCRIPT_ANY_UI = /\bui\.(\w+)\s*\(/g;
+// The host's look-but-don't-touch switch.
+export const observeOnly = () => /^(1|true|yes)$/i.test((process.env.CLAUDEDIVE_OBSERVE_ONLY ?? "").trim());
 
-function scriptIsReadOnly(code: string): boolean {
-  const all = code.match(SCRIPT_ANY_UI) ?? [];
-  const ro = code.match(SCRIPT_READONLY) ?? [];
-  return all.length > 0 && all.length === ro.length;
+export const strip = (name: string) => name.replace(/^.*__/, "");
+
+const TERMINAL_CLASS = /^(ConsoleWindowClass|CASCADIA_HOSTING_WINDOW_CLASS|mintty|VirtualConsoleClass|PuTTY|Alacritty|org\.wezfurlong\.wezterm)$/i;
+const LAUNCHERS = /^(explorer|searchhost|searchapp|startmenuexperiencehost)\.exe$/i;
+
+const isTerminal = (t: Target) => TERMINAL_CLASS.test(t.class ?? "") || isShell(t.app ?? "");
+const isRunDialog = (t: Target) => t.class === "#32770" && /^explorer\.exe$/i.test(t.app ?? "");
+
+// win+r (Run) and win+x (the menu with Terminal in it) lead straight to a command line.
+function opensCommandLine(key: string): boolean {
+  const parts = key.toLowerCase().split("+").map((k) => k.trim());
+  return parts.some((k) => /^(l?win|windows|super(_l)?|meta|cmd)$/.test(k)) && parts.some((k) => k === "r" || k === "x");
 }
 
 export function classify(toolName: string, args: Record<string, unknown> = {}, opts: Opts = {}): Risk {
   const tool = strip(toolName);
 
-  if (READ_ONLY.has(tool) || BENIGN.has(tool)) {
-    return { tier: "D", decision: "allow", reason: "read-only / no persistent effect" };
+  if (READ_ONLY.has(tool)) return { tier: "D", decision: "allow", reason: "read-only" };
+  // The script itself touches nothing; each ui.* call it makes is classified on its own.
+  if (tool === "run_script") return { tier: "D", decision: "allow", reason: "code mode: every ui.* call is checked by the server" };
+
+  if (opts.observeOnly) return { tier: "D", decision: "deny", reason: `observe-only run: "${tool}" would touch the desktop` };
+
+  // Typing a secret always goes to a human, every single time.
+  if (args.allow_sensitive) return { tier: "A", decision: "ask", reason: "type a secret into a field" };
+
+  if (tool === "launch_app") {
+    const problem = launchProblem(String(args.app ?? ""), String(args.args ?? ""), opts.link);
+    if (!problem) return { tier: "C", decision: "allow", reason: "opens an app" };
+    return { tier: "B", decision: "ask", reason: `launch a program: ${problem}`, remember: `launch:${args.app}\n${args.args ?? ""}` };
   }
 
-  // Typing a secret always hands off to a human, in every mode.
-  if ((tool === "type_text" || tool === "set_value") && args.allow_sensitive) {
-    return { tier: "A", decision: "ask", reason: "typing a secret into a field (Tier A); a human must enter this" };
+  if (opensCommandLine(String(args.key ?? "")))
+    return { tier: "B", decision: "ask", reason: "open the Run dialog or the power-user menu" };
+
+  if (INPUT.has(tool) && tool !== "scroll" && opts.target) {
+    const t = opts.target;
+    if (isTerminal(t))
+      return { tier: "B", decision: "ask", reason: "use a terminal, which can run any command", remember: `terminal:${t.window}` };
+    if (isRunDialog(t)) return { tier: "B", decision: "ask", reason: "use the Run dialog or a system prompt" };
+    const text = String(args.text ?? args.value ?? "").trim();
+    if (text && LAUNCHERS.test(t.app ?? "") && isShell(text.split(/\s/)[0]))
+      return { tier: "B", decision: "ask", reason: "start a shell from Explorer or Start" };
   }
 
-  if (tool === "run_script") {
-    if (scriptIsReadOnly(String(args.code ?? ""))) {
-      return { tier: "D", decision: "allow", reason: "run_script uses only read-only ui.* calls" };
-    }
-    if (opts.observeOnly) return { tier: "D", decision: "ask", reason: "observe-only run: run_script would change the UI" };
-    return { tier: "C", decision: "allow", reason: "code mode: UI control" };
-  }
+  if (INPUT.has(tool) || BENIGN.has(tool)) return { tier: "C", decision: "allow", reason: `UI control: "${tool}"` };
 
-  if (CONTROL.has(tool)) {
-    if (opts.observeOnly) return { tier: "D", decision: "ask", reason: `observe-only run: "${tool}" would change the UI` };
-    return { tier: "C", decision: "allow", reason: `UI control: "${tool}" (the agent's purpose)` };
-  }
-
-  // Unknown tool: be conservative.
-  return { tier: "B", decision: "ask", reason: `unrecognized tool "${tool}"; confirm before running` };
+  return { tier: "B", decision: "deny", reason: `unknown command "${tool}"` };
 }

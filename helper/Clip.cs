@@ -88,10 +88,13 @@ namespace ClaudeDive
         public static bool Paste(string text, int timeoutMs)
         {
             bool ok = false;
-            var t = new Thread(() => { ok = PasteOnThisThread(text, timeoutMs); });
+            Exception failed = null; // a stop surfaces here; it must reach the caller, not end the process
+            var t = new Thread(() => { try { ok = PasteOnThisThread(text, timeoutMs); } catch (Exception e) { failed = e; } });
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
             t.Join();
+            if (failed is StoppedException) throw new StoppedException();
+            if (failed != null) throw new Exception(failed.Message);
             return ok;
         }
 
@@ -106,11 +109,12 @@ namespace ClaudeDive
             }
             IntPtr hwnd = CreateWindowEx(0, "claudedive-clip", "", 0, 0, 0, 0, 0, new IntPtr(-3) /* HWND_MESSAGE */, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
             if (hwnd == IntPtr.Zero) return false;
+            string saved = null;
+            bool borrowed = false;
             try
             {
                 // 1. Save what's there — only if it's plain text we can faithfully put back.
                 if (!Open(hwnd)) return false;
-                string saved = null;
                 bool restorable = true;
                 for (uint f = EnumClipboardFormats(0); f != 0; f = EnumClipboardFormats(f))
                 {
@@ -127,6 +131,7 @@ namespace ClaudeDive
 
                 // 2. Offer the text lazily so we see the moment the target reads it.
                 EmptyClipboard();
+                borrowed = true;
                 pending = text;
                 rendered = false;
                 SetClipboardData(CF_UNICODETEXT, IntPtr.Zero);
@@ -153,20 +158,18 @@ namespace ClaudeDive
                         Thread.Sleep(2);
                     }
                 }
-
-                // 4. Put the user's clipboard back (or leave it empty if it was).
+                return used;
+            }
+            finally
+            {
+                // 4. Put the user's clipboard back (or leave it empty if it was), also when they stopped us midway.
                 pending = null;
-                if (Open(hwnd))
+                if (borrowed && Open(hwnd))
                 {
                     EmptyClipboard();
                     if (saved != null) { SetClipboardData(CF_UNICODETEXT, UnicodeGlobal(saved)); MarkPrivate(); }
                     CloseClipboard();
                 }
-                return used;
-            }
-            finally
-            {
-                pending = null;
                 DestroyWindow(hwnd);
             }
         }

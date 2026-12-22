@@ -8,7 +8,8 @@
     "smoke": "node scripts/smoke.ts",
     "bench": "node bench/run.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.ts\"",
+    "test:helper": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-helper.ps1",
     "agent": "node src/agent/cli.ts",
     "build:helper": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-helper.ps1",
     "build:launcher": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-launcher.ps1",
@@ -27,6 +28,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "quickjs-emscripten": "^0.32.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

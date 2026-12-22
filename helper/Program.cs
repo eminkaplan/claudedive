@@ -1,5 +1,6 @@
 // claudedive-helper: JSON lines over stdio. Request {"id","cmd","args"} -> response {"id","ok","result"|"error"}.
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -24,10 +25,28 @@ namespace ClaudeDive
             var stdout = new StreamWriter(Console.OpenStandardOutput(), utf8);
             stdout.AutoFlush = true;
             Events.Start();
-            string line;
-            while ((line = stdin.ReadLine()) != null)
+            Control.OnStop = () => { lock (stdout) stdout.WriteLine("{\"event\":\"stopped\"}"); };
+            Control.Start();
+
+            // stdin is read on its own thread so that "stop" gets through while a command is running.
+            var lines = new BlockingCollection<string>();
+            var reader = new Thread(() =>
             {
-                if (line.Trim().Length == 0) continue;
+                string l;
+                while ((l = stdin.ReadLine()) != null)
+                {
+                    if (l.Trim().Length == 0) continue;
+                    if (l.Contains("\"cmd\":\"stop\"") && l.Length < 64) { Control.Stop(); continue; }
+                    lines.Add(l);
+                }
+                Control.Stop(); // whoever was in charge is gone; don't finish typing on its behalf
+                lines.CompleteAdding();
+            });
+            reader.IsBackground = true;
+            reader.Start();
+
+            foreach (string line in lines.GetConsumingEnumerable())
+            {
                 var resp = new Dictionary<string, object>();
                 try
                 {
@@ -43,7 +62,7 @@ namespace ClaudeDive
                     resp["ok"] = false;
                     resp["error"] = ex.Message;
                 }
-                stdout.WriteLine(ser.Serialize(resp));
+                lock (stdout) stdout.WriteLine(ser.Serialize(resp));
             }
             return 0;
         }
@@ -64,11 +83,26 @@ namespace ClaudeDive
 
     static class Commands
     {
+        static readonly HashSet<string> Acting = new HashSet<string> {
+            "launch_app", "activate_window", "click", "move", "drag", "scroll", "press_key", "type_text", "set_value", "secondary_action"
+        };
+
         public static object Run(string cmd, Args a)
         {
+            Control.BeginCommand();
+            if (Acting.Contains(cmd))
+            {
+                Control.Touch();
+                Control.BeforeInput();
+                if (cmd != "launch_app") Control.RefuseOwn(Target(a));
+            }
             switch (cmd)
             {
                 case "ping": return "pong";
+                case "input_target": return InputTarget(a);
+                case "resolve_link": return ResolveLink(a.Req("path"));
+                case "resume": Control.Resume(); return "ok";
+                case "active": Control.SetTurn(a.Bool("on", false)); return "ok";
                 case "list_windows": return ListWindows(a.Str("filter", null), a.Bool("include_hidden", false));
                 case "list_apps": return ListApps(a.Str("filter", null));
                 case "launch_app": return Launch(a);
@@ -86,7 +120,7 @@ namespace ClaudeDive
                 case "secondary_action": return Secondary(a);
                 case "wait_for_change": return WaitForChange(a);
                 case "events": return Events.Since(a.Long("since", 0));
-                case "wait": Thread.Sleep(Math.Min(30000, a.Int("ms", 1000))); return "ok";
+                case "wait": Control.Sleep(Math.Min(30000, a.Int("ms", 1000))); return "ok";
                 default: throw new Exception("unknown command: " + cmd);
             }
         }
@@ -225,6 +259,48 @@ namespace ClaudeDive
             res["pid"] = p != null ? (object)p.Id : null;
             res["new_windows"] = fresh;
             return res;
+        }
+
+        // ---- what the server's policy needs to know before it lets input through ----
+
+        static IntPtr RootAt(System.Drawing.Point p)
+        {
+            return Native.GetAncestor(Native.WindowFromPoint(new POINT { X = p.X, Y = p.Y }), Native.GA_ROOT);
+        }
+
+        // The window that will receive this input: what lies under the point when no window (or force) is given,
+        // the named window otherwise, or the foreground window for plain typing.
+        static IntPtr Target(Args a)
+        {
+            bool drag = a.Has("from_x");
+            string px = drag ? "from_x" : "x", py = drag ? "from_y" : "y";
+            bool named = a.Long("window", 0) != 0;
+            if (a.Has("element") && a.Bool("force", false)) return RootAt(Center(Tree.Element(a.Long("window", 0), a.Int("element", 0))));
+            if (a.Has(px) && a.Has(py) && !a.Has("element") && (!named || a.Bool("force", false)))
+                return RootAt(ToScreen(a, a.Long("window", 0), a.Dbl(px, 0), a.Dbl(py, 0)));
+            return named ? Win(a) : Native.GetForegroundWindow();
+        }
+
+        static object InputTarget(Args a)
+        {
+            IntPtr h = Target(a);
+            var res = h != IntPtr.Zero ? WindowInfo(h) : new Dictionary<string, object>();
+            if (h != IntPtr.Zero) res["window"] = h.ToInt64();
+            res["stopped"] = Control.Stopped;
+            return res;
+        }
+
+        static object ResolveLink(string path)
+        {
+            Type t = Type.GetTypeFromProgID("WScript.Shell");
+            object shell = Activator.CreateInstance(t);
+            var get = System.Reflection.BindingFlags.GetProperty;
+            object link = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { path.Trim().Trim('"') });
+            Type lt = link.GetType();
+            return new Dictionary<string, object> {
+                { "target", Convert.ToString(lt.InvokeMember("TargetPath", get, null, link, null)) },
+                { "args", Convert.ToString(lt.InvokeMember("Arguments", get, null, link, null)) }
+            };
         }
 
         // ---- state ----
@@ -369,6 +445,7 @@ namespace ClaudeDive
             var p = Point(a, false);
             Prepare(a, p);
             List<ushort> mods = a.Has("key") ? Input.ParseChord(a.Str("key", "")) : null;
+            if (mods != null && !Input.IsModifiers(mods)) throw new Exception("key holds modifiers during the click (ctrl, shift, alt); use press_key for other keys");
             if (mods != null) Input.KeysDown(mods);
             try { Input.Click(p.X, p.Y, a.Str("button", "left"), a.Int("count", 1), a.Int("hold_ms", 0)); }
             finally { if (mods != null) Input.KeysUp(mods); }
@@ -382,6 +459,7 @@ namespace ClaudeDive
             if (!a.Has("to_x") || !a.Has("to_y")) throw new Exception("missing to_x/to_y");
             var to = ToScreen(a, hwnd, a.Dbl("to_x", 0), a.Dbl("to_y", 0));
             Prepare(a, from);
+            Control.RefuseOwn(RootAt(to));
             Input.Drag(from.X, from.Y, to.X, to.Y);
             return new Dictionary<string, object> { { "ok", true } };
         }
@@ -405,6 +483,8 @@ namespace ClaudeDive
         {
             var keys = Input.ParseChord(a.Req("key"));
             Prepare(a, null);
+            // Letter by letter is still typing: a password field takes only navigation keys from here.
+            if (!Input.IsNavigation(keys)) GuardPassword(FocusedElement(), a);
             Input.Chord(keys, a.Int("hold_ms", 0));
             return "ok";
         }
@@ -415,6 +495,11 @@ namespace ClaudeDive
             try { pw = el != null && el.Current.IsPassword; } catch (Exception) { }
             if (pw && !a.Bool("allow_sensitive", false))
                 throw new Exception("target is a password field. Ask the user to type it themselves, or pass allow_sensitive=true only after the user explicitly approved entering this secret here.");
+        }
+
+        static AutomationElement FocusedElement()
+        {
+            try { return AutomationElement.FocusedElement; } catch (Exception) { return null; }
         }
 
         static object TypeText(Args a)
@@ -431,9 +516,7 @@ namespace ClaudeDive
             else
             {
                 Prepare(a, null);
-                AutomationElement focused = null;
-                try { focused = AutomationElement.FocusedElement; } catch (Exception) { }
-                GuardPassword(focused, a);
+                GuardPassword(FocusedElement(), a);
             }
             // auto: paste text of 3+ characters (atomic, immune to apps that garble key bursts), keys otherwise.
             // Tabs mean "next field" to the model, so text with tabs is always typed. Secrets never touch the clipboard.

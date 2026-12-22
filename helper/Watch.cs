@@ -166,7 +166,7 @@ namespace ClaudeDive
                     break;
                 }
                 if (Environment.TickCount - start >= timeoutMs) { res["result"] = "timeout: no " + (string.IsNullOrEmpty(untilText) ? "change" : "match"); break; }
-                Thread.Sleep(PollMs);
+                Control.Sleep(PollMs);
                 Sig cur = Take(h, screen);
                 if (Differs(prev, cur)) lastMotion = Environment.TickCount;
                 if (Differs(baseSig, cur) || Differs(prev, cur)) changed = true;

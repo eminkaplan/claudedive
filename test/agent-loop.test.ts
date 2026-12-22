@@ -21,6 +21,7 @@ function recordingHelper(): HelperLike & { calls: { name: string; input: any }[]
   return {
     calls,
     async call(name, input = {}) {
+      if (name === "input_target") return { window: 1, title: "Notepad", app: "notepad.exe" }; // the guard's look before input
       calls.push({ name, input });
       if (name === "list_windows") return [{ id: 1, title: "Notepad", app: "notepad.exe", width: 800, height: 600, focused: true }];
       if (name === "get_window_state")

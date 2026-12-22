@@ -130,6 +130,24 @@ namespace ClaudeDive
             return (ushort)(scan & 0xFF);
         }
 
+        // Keys that move around or submit rather than enter text (plus Win and function-key shortcuts).
+        public static bool IsNavigation(List<ushort> keys)
+        {
+            foreach (var k in keys)
+            {
+                if (k == 0x5B || (k >= 0x70 && k <= 0x87)) return true;
+                bool nav = k == 0x09 || k == 0x0D || k == 0x1B || k == 0x08 || k == 0x2E || (k >= 0x21 && k <= 0x28) || k == 0x10 || k == 0xA1;
+                if (!nav) return false;
+            }
+            return true;
+        }
+
+        public static bool IsModifiers(List<ushort> keys)
+        {
+            foreach (var k in keys) if (!((k >= 0x10 && k <= 0x12) || (k >= 0xA0 && k <= 0xA5))) return false;
+            return true;
+        }
+
         public static List<ushort> ParseChord(string chord)
         {
             string s = chord.Trim();
@@ -154,11 +172,10 @@ namespace ClaudeDive
         {
             var down = new List<INPUT>();
             foreach (var k in keys) down.Add(Key(k, false));
+            Control.DuringGesture();
             Send(down);
-            if (holdMs > 0) Thread.Sleep(holdMs);
-            var up = new List<INPUT>();
-            for (int i = keys.Count - 1; i >= 0; i--) up.Add(Key(keys[i], true));
-            Send(up);
+            try { if (holdMs > 0) Control.Sleep(holdMs); }
+            finally { KeysUp(keys); }
         }
 
         public static void KeysDown(List<ushort> keys) { var l = new List<INPUT>(); foreach (var k in keys) l.Add(Key(k, false)); Send(l); }
@@ -243,9 +260,21 @@ namespace ClaudeDive
             uint pid;
             IntPtr hkl = GetKeyboardLayout(Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out pid));
             bool caps = (GetKeyState(0x14) & 1) != 0;
+            IntPtr window = Native.GetForegroundWindow();
+            int sent = 0, done = 0;
             var batch = new List<INPUT>();
+            Action flush = () =>
+            {
+                // The user may have clicked elsewhere while we waited; the rest must not land in another window.
+                if (Control.BeforeInput() && Native.GetForegroundWindow() != window)
+                    throw new Exception("the user switched windows after " + sent + " of " + text.Length + " characters; the rest was not typed. Observe again before going on.");
+                Send(batch);
+                batch.Clear();
+                sent = done;
+            };
             foreach (char c in text)
             {
+                done++;
                 if (c == '\r') continue;
                 if (c == '\n') { batch.Add(Key(0x0D, false)); batch.Add(Key(0x0D, true)); }
                 else if (c == '\t') { batch.Add(Key(0x09, false)); batch.Add(Key(0x09, true)); }
@@ -255,10 +284,10 @@ namespace ClaudeDive
                     if (keys != null) batch.AddRange(keys);
                     else { batch.Add(Unicode(c, false)); batch.Add(Unicode(c, true)); }
                 }
-                if (perCharMs > 0) { Send(batch); batch.Clear(); Thread.Sleep(perCharMs); }
-                else if (batch.Count >= 64) { Send(batch); batch.Clear(); Thread.Sleep(8); }
+                if (perCharMs > 0) { flush(); Thread.Sleep(perCharMs); }
+                else if (batch.Count >= 64) { flush(); Thread.Sleep(8); }
             }
-            Send(batch);
+            if (batch.Count > 0) flush();
         }
 
         // ---- mouse ----
@@ -281,34 +310,43 @@ namespace ClaudeDive
         {
             uint down, up;
             ButtonFlags(button, out down, out up);
+            Control.DuringGesture();
             MoveTo(x, y);
             Thread.Sleep(30);
+            Control.DuringGesture();
             for (int i = 0; i < Math.Max(1, count); i++)
             {
                 Send(new List<INPUT> { Mouse(down, 0) });
-                if (holdMs > 0) Thread.Sleep(holdMs);
-                Send(new List<INPUT> { Mouse(up, 0) });
+                try { if (holdMs > 0) Control.Sleep(holdMs); }
+                finally { Send(new List<INPUT> { Mouse(up, 0) }); }
                 if (i + 1 < count) Thread.Sleep(30);
             }
         }
 
         public static void Drag(int x1, int y1, int x2, int y2)
         {
+            Control.DuringGesture();
             MoveTo(x1, y1);
             Thread.Sleep(40);
+            Control.DuringGesture();
             Send(new List<INPUT> { Mouse(Native.MOUSEEVENTF_LEFTDOWN, 0) });
-            const int steps = 15;
-            for (int i = 1; i <= steps; i++)
+            try
             {
-                Thread.Sleep(15);
-                MoveTo(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps);
+                const int steps = 15;
+                for (int i = 1; i <= steps; i++)
+                {
+                    Thread.Sleep(15);
+                    Control.DuringGesture();
+                    MoveTo(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps);
+                }
+                Thread.Sleep(40);
             }
-            Thread.Sleep(40);
-            Send(new List<INPUT> { Mouse(Native.MOUSEEVENTF_LEFTUP, 0) });
+            finally { Send(new List<INPUT> { Mouse(Native.MOUSEEVENTF_LEFTUP, 0) }); }
         }
 
         public static void Wheel(int x, int y, string direction, int notches)
         {
+            Control.DuringGesture();
             MoveTo(x, y);
             Thread.Sleep(20);
             string d = (direction ?? "down").ToLowerInvariant();

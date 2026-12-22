@@ -31,6 +31,10 @@ jobs:
       - name: Unit tests (headless)
         run: npm test
 
+      - name: Helper tests (C#, with a real window)
+        shell: pwsh
+        run: npm run test:helper
+
       - name: Guard hook smoke
         shell: pwsh
         run: |
@@ -40,7 +44,7 @@ jobs:
           }
           if ((Decide '{"tool_name":"mcp__claudedive-ui__get_window_state","tool_input":{}}' $false) -ne 'allow') { throw "read-only not allowed" }
           if ((Decide '{"tool_name":"mcp__claudedive-ui__click","tool_input":{}}' $false) -ne 'allow') { throw "UI control not allowed (control-first)" }
-          if ((Decide '{"tool_name":"mcp__claudedive-ui__click","tool_input":{}}' $true) -ne 'ask') { throw "observe-only did not withhold a mutating action" }
+          if ((Decide '{"tool_name":"mcp__claudedive-ui__click","tool_input":{}}' $true) -ne 'deny') { throw "observe-only did not refuse a mutating action" }
           Remove-Item Env:CLAUDEDIVE_OBSERVE_ONLY -ErrorAction SilentlyContinue
           Write-Host "guard hook ok"
 

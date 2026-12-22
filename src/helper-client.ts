@@ -4,7 +4,9 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-const HELPER = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "claudedive-helper.exe");
+// CLAUDEDIVE_HELPER swaps in another helper; the tests use a script that never touches the desktop.
+const HELPER = process.env.CLAUDEDIVE_HELPER || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "claudedive-helper.exe");
+const [COMMAND, COMMAND_ARGS]: [string, string[]] = HELPER.endsWith(".mjs") ? [process.execPath, [HELPER]] : [HELPER, []];
 
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void; timer: NodeJS.Timeout };
 
@@ -13,13 +15,15 @@ export class HelperClient {
   private pending = new Map<number, Pending>();
   private nextId = 1;
   private queue: Promise<unknown> = Promise.resolve();
+  onStopped: (() => void) | null = null; // the user pressed Esc twice
 
   private start(): ChildProcessWithoutNullStreams {
     if (this.proc && this.proc.exitCode === null) return this.proc;
-    const proc = spawn(HELPER, [], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    const proc = spawn(COMMAND, COMMAND_ARGS, { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     createInterface({ input: proc.stdout }).on("line", (line) => {
       let msg: any;
       try { msg = JSON.parse(line); } catch { return; }
+      if (msg.event === "stopped") { this.onStopped?.(); return; }
       const p = this.pending.get(msg.id);
       if (!p) return;
       this.pending.delete(msg.id);
@@ -55,6 +59,9 @@ export class HelperClient {
     this.queue = result.catch(() => undefined);
     return result;
   }
+
+  // Skips the queue: the helper drops its current input and refuses more until "resume".
+  stop() { if (this.proc?.exitCode === null) this.proc.stdin.write('{"id":0,"cmd":"stop"}\n'); }
 
   close() { this.proc?.kill(); }
 }
