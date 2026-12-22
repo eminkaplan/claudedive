@@ -6,6 +6,7 @@
     "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1",
     "start": "node src/server.ts",
     "smoke": "node scripts/smoke.ts",
+    "bench": "node bench/run.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test",
     "agent": "node src/agent/cli.ts",

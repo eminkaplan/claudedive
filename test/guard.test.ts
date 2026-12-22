@@ -29,6 +29,7 @@ test("read-only and UI control are allowed by default", () => {
 test("observe-only mode withholds state-changing tools but keeps observation", () => {
   const env = { CLAUDEDIVE_OBSERVE_ONLY: "1" };
   assert.equal(decide(mcp("get_window_state"), {}, env), "allow");
+  assert.equal(decide(mcp("wait_for_change"), { window: 1 }, env), "allow");
   assert.equal(decide(mcp("click"), { window: 1 }, env), "ask");
   assert.equal(decide(mcp("launch_app"), { app: "mspaint" }, env), "ask");
 });

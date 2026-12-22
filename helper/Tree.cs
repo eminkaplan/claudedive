@@ -170,6 +170,7 @@ namespace ClaudeDive
             public bool Offscreen;
             public int Total;
             public string Focused;
+            public int FocusedIndex = -1;
         }
 
         static void Render(Node n, int depth, int parentPos, string parentName, RenderCtx ctx)
@@ -225,7 +226,7 @@ namespace ClaudeDive
                 ctx.Els[index] = el;
                 var r = new Rendered { Index = index, Depth = depth, Parent = parentPos, Line = sb.ToString() };
                 ctx.Out.Add(r);
-                if (states.Contains("focused")) ctx.Focused = "[" + index + "] " + r.Line;
+                if (states.Contains("focused")) { ctx.Focused = "[" + index + "] " + r.Line; ctx.FocusedIndex = index; }
                 myPos = ctx.Out.Count - 1;
                 childDepth = depth + 1;
                 myName = name;
@@ -255,6 +256,8 @@ namespace ClaudeDive
                 }
                 list = list.Where(r => r.Match).ToList();
                 foreach (var r in list) s.Elements[r.Index] = ctx.Els[r.Index];
+                // The focused element is always shown in the header, so it must stay addressable too.
+                if (ctx.FocusedIndex >= 0) s.Elements[ctx.FocusedIndex] = ctx.Els[ctx.FocusedIndex];
             }
             else
             {

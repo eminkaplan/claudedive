@@ -102,3 +102,55 @@ Sonuç: yerel taraf (UIA, input, yakalama) zaten ms düzeyinde. Gecikme (1) her 
 CLI'yi soğuk başlatmaktan, (2) her gözlemde gereksiz screenshot göndermekten,
 (3) tur sayısından ve (4) model adım süresinden geliyor. İlk üçü tamamen mühendislik;
 dördüncüsü kısmen (efor seviyesi, model yönlendirme, fast mode).
+
+## 7. Sonuç — `feat/low-latency` (22.12.2026)
+
+`npm run bench`: 5 sabit görev (pencere başlığı okuma, Hesap Makinesi, Not Defteri'ne yazma, Chrome'da
+example.com, Ayarlar > Hakkında). Başarı modelin beyanıyla değil ekrandaki durumla doğrulanıyor. Görev başı
+ortalamalar, Opus 5.5:
+
+| profil | başarı | ort. s | medyan s | araç çağrısı | model turu | screenshot | girdi token | $ |
+|---|---|---|---|---|---|---|---|---|
+| baseline (Claude Code varsayılanı, soğuk) | 5/5 | 15.1 | 14.0 | 4.2 | 5.4 | 4/5 görev | 189k | 0.216 |
+| fast, soğuk | 5/5 | 7.5 | 6.3 | 1.6 | 2.6 | 0 | 26k | 0.045 |
+| **fast, sıcak (uygulamanın yaptığı)** | **10/10** | **5.0** | **4.3** | 1.4 | 2.4 | 0 | 20k | 0.025 |
+| fast, sıcak, Sonnet | 5/5 | 4.6 | 4.0 | 1.0 | 2.0 | 0 | 16k | 0.018 |
+| fast, sıcak, Opus effort=low | 5/5 | 5.8 | 4.3 | 1.4 | 2.4 | 0 | 20k | 0.026 |
+| fast, sıcak, Haiku | 5/5 | 21.5 | 14.9 | 5.0 | 6.0 | 2 | 65k | 0.026 |
+
+Uygulamada canlı ölçüm: komut çubuğuna yazıp Enter'dan cevaba kadar ardışık iki görev 4.6 s ve 4.0 s.
+
+**Ne kazandırdı (büyükten küçüğe):**
+1. Ajan profili (`app/profile.cjs` "fast"): Claude Code'un kodlama ajanı istemi yerine masaüstü istemi; yalnız
+   claudedive-ui MCP'si (`--strict-mcp-config`), yerleşik araç yok (`--tools ""`), yalnız proje ayarları (guard
+   hook korunur). 167 → 15 araç, 33k → 7k sistem token'ı. Araçlar artık "ertelenmiş" değil, ToolSearch turu yok.
+   CLI açılışı 6.4 s → 1.4 s.
+2. Sıcak süreç: uygulama bir sonraki ajanı önceden başlatır (stream-json stdin), Enter'da açılış maliyeti ~0.
+3. Screenshot varsayılan değil: ağaç pencereyi anlatabiliyorsa görüntü gitmez (gözlem başı ~147k karakter tasarruf).
+4. Yerel durulma tespiti (`helper/Watch.cs`): sabit 800 ms yerine 64×40 ekran imzasıyla "değişti/duruldu"
+   (~300 ms). `wait_for_change` (until_text dahil; metin gelmiyor ve pencere 1.5 s duruyorsa erken döner).
+5. Sistem olayları (`helper/Events.cs`, WinEvent hook'ları): diyalog/pencere açıldı-kapandı, başlık değişti —
+   her araç sonucunun sonuna eklenir; modelin tekrar bakmasına gerek kalmaz.
+6. Model artık tipik görevi tek `run_script` + tek cevap turuyla bitiriyor (2 tur).
+
+**Yol üstünde bulunan ve düzeltilen hatalar:**
+- Windows 11 Not Defteri sentetik tuş akışını asenkron işleyip ilk kelimeden sonrasını bozuyordu
+  ("hello world" → "hello ddddd"). Artık 3+ karakter atomik yapıştırılıyor: pano gecikmeli render ile ödünç
+  alınıyor, hedef okuduğu an kullanıcının metni geri konuyor, Win+V geçmişine/buluta düşmüyor; panoda resim/dosya
+  varsa dokunulmuyor ve tuşla yazılıyor; şifreler asla panoya gitmiyor. Tuşla yazım da hedefin klavye düzenine
+  göre gerçek tuş vuruşu + ölü tuş (^ ` ´) tarifiyle sağlamlaştırıldı.
+- `list_windows` filtresi sınıf adına da bakıyordu: "chrome" her Chromium/Electron penceresine
+  (`Chrome_WidgetWin_1`: ChatGPT, VS Code…) eşleşiyordu. Artık yalnız başlık/uygulama (sınıf yalnız tam eşleşme).
+- Chromium/Electron erişilebilirlik ağacını ilk sorgudan sonra kuruyor; ilk okuma boş gelip gereksiz
+  screenshot'a düşüyordu. Helper kısa aralıkla yeniden okuyor.
+- `query` ile okunan durumda başlıkta gösterilen odaklı eleman adreslenemiyordu; düzeltildi.
+
+**Kalan süre nerede:** görev başı ~5 s'nin ~3.5 s'si model (2 tur × ~1.5 s, Opus'un kendi gecikmesi), ~1.5 s
+araç (çoğu uygulamanın açılması). Model turunun altına inmek modelin hızına bağlı; buradaki tek kaldıraç daha
+az tur. Haiku daha çok adım attığı için yavaş; Sonnet Opus kadar hızlı ve yarı fiyat.
+
+**Skydive ile karşılaştırma (elle):** Skydive komut kutusuna sentetik girdiyi bilerek reddediyor (T4 savunması),
+bu yüzden otomatik ölçülemez ve ölçmeye çalışmıyoruz. Adil karşılaştırma için aynı 5 görevi Skydive'a elle yazıp
+Enter'dan cevaba kadar kronometreyle ölçün; claudedive tarafı için `npm run bench -- --label x --warm` aynı
+şeyi ölçer. Not: Astra'nın ses/video algısı gerektiren işler (ton, sesi ekrandaki olayla eşleme, hareket takibi)
+bu karşılaştırmanın dışında — Claude'da o yetenek yok.

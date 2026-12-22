@@ -30,8 +30,10 @@ Claude (Claude Code / desktop)
   └─ MCP server  (src/server.ts)         ← tools + run_script "code mode"
        └─ helper  (bin/claudedive-helper.exe, C#)
             ├─ UI Automation   → indexed accessibility tree, as text, with diffs
-            ├─ SendInput       → click / type / keys / scroll / drag
-            └─ PrintWindow     → screenshots, even for occluded windows
+            ├─ SendInput       → click / type / keys / scroll / drag (long text is pasted atomically)
+            ├─ change watcher  → 64×40 screen signature: has it changed? has it settled?
+            ├─ WinEvent hooks  → dialogs/windows opening, title changes, foreground switches
+            └─ PrintWindow     → screenshots, only when the tree can't describe a window
 ```
 
 Key ideas borrowed from Skydive and rebuilt on Claude:
@@ -41,11 +43,38 @@ Key ideas borrowed from Skydive and rebuilt on Claude:
 - **Code mode.** `run_script` runs async JavaScript that batches several UI steps and one observation in a
   single call, with a persistent `state` object — far fewer round trips than one tool call per click.
 - **Occlusion-safe capture.** Screenshots use `PrintWindow`, so a window behind others can still be read.
-- **Settle, don't sleep.** The helper waits for the UI to settle after input; the model never guesses delays.
+- **Settle, don't sleep.** After input the helper watches the window locally until it stops changing; the model
+  never guesses delays. `wait_for_change` waits for a change, or for `until_text` to appear.
+- **Events instead of polling.** Every tool result ends with what happened in the meantime (a dialog opened, a
+  title changed), so the model doesn't have to look again to find out.
+- **Screenshots are the exception.** The model reads the tree. An image is attached only for windows the tree
+  can't describe (canvas apps, games, remote desktops), or on request.
+
+## Speed
+
+Claude can't watch video, so claudedive makes every turn count instead. The local side (UI Automation, input,
+change detection) runs in milliseconds, and the model only hears the outcome. Measured with `npm run bench`:
+5 fixed tasks (read a window title, Calculator, typing in Notepad, a Chrome page, a Settings page), checked
+against what is actually on screen rather than the model's claim. Windows 11, Opus:
+
+| | per task | median | tool calls | model turns | screenshots | input tokens | cost |
+|---|---|---|---|---|---|---|---|
+| before (Claude Code defaults) | 15.1 s | 14.0 s | 4.2 | 5.4 | 4 in 5 tasks | 189k | $0.216 |
+| now (fast profile, warm) | **5.0 s** | **4.3 s** | 1.4 | 2.4 | 0 | 20k | $0.025 |
+
+What changed:
+- **A dedicated agent profile.** Only the claudedive tools, and a desktop prompt instead of the coding-agent
+  prompt: 167 tools down to 15, 33k prompt tokens down to 7k, and no tool-search turn.
+- **A warm agent.** The app starts the next agent process ahead of time.
+- **Fewer screenshots and waits.** Screenshots only when needed; the helper detects locally when the window has
+  settled instead of waiting a fixed 800 ms; `wait_for_change`; system events.
+- **Code-mode batching.** Several steps run in one call.
+
+Details and per-model numbers are in [`references/live-perception-research.md`](references/live-perception-research.md).
 
 ## Tools
 
-`list_windows`, `list_apps`, `launch_app`, `activate_window`, `get_window_state`, `screenshot`,
+`list_windows`, `list_apps`, `launch_app`, `activate_window`, `get_window_state`, `wait_for_change`, `screenshot`,
 `click`, `type_text`, `press_key`, `set_value`, `scroll`, `drag`, `secondary_action`, `run_script`.
 
 ## Safety
