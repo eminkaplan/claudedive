@@ -3,12 +3,14 @@
   "version": "1.0.0",
   "description": "Claude-native desktop agent toolkit for Windows (MCP: UI Automation + input + screenshots)",
   "scripts": {
-    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-helper.ps1",
+    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1",
     "start": "node src/server.ts",
     "smoke": "node scripts/smoke.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test",
-    "agent": "node src/agent/cli.ts"
+    "agent": "node src/agent/cli.ts",
+    "build:helper": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-helper.ps1",
+    "build:launcher": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-launcher.ps1"
   },
   "keywords": [
     "mcp",
