@@ -39,6 +39,19 @@
   .run:disabled { opacity: .5; cursor: default; }
   .icon { width: 32px; height: 32px; border-radius: 8px; background: var(--surface-2); color: var(--muted); display: grid; place-items: center; }
   .icon:hover { color: var(--fg); }
+  .run.stop { background: var(--coral); color: #2d0f04; }
+  button:focus-visible, .auto:focus-within .sw { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* approval card */
+  .card { margin: 6px 2px; padding: 11px 13px; border: 1px solid var(--warn); border-radius: 11px; background: #2b2a1680; }
+  .card h2 { margin: 0 0 4px; font-size: 13.5px; font-weight: 650; }
+  .card .detail { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; max-height: 140px; overflow-y: auto; }
+  .card .btns { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  .card button { height: 32px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+  .card .deny { background: var(--fg); color: #0c1c2c; }
+  .card .allow { background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); }
+  .card .left { margin-left: auto; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .card.over { border-color: var(--line); background: none; }
 
   /* session */
   .session { border-top: 1px solid var(--line); max-height: 60vh; overflow-y: auto; padding: 8px; display: none; }
@@ -54,6 +67,8 @@
   .row .l1 b { font-weight: 650; }
   .tool { font-family: var(--mono); font-size: 11.5px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
   .row .args { color: var(--muted); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+  .row.user { margin-top: 4px; }
+  .row.user .main { font-size: 13.5px; font-weight: 600; }
   .row.text .main { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
   .row.done .main { font-size: 13px; }
   .row.done .l1 b { color: var(--ok); }
@@ -78,19 +93,21 @@
         <input id="task" type="text" autocomplete="off" autofocus>
       </form>
       <div class="ctl">
-        <label class="auto" id="autoWrap">
-          <span class="sw"></span><span id="autoLabel">Safe</span>
-          <input type="checkbox" id="auto" hidden>
-        </label>
+        <button class="auto" id="autoWrap" type="button" role="switch" aria-checked="false" style="background:none">
+          <span class="sw"></span><span id="autoLabel">Control</span>
+        </button>
+        <button class="icon" id="fresh" type="button" hidden>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
         <button class="run" id="run" type="button"><span id="runLabel">Run</span>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l12 8-12 8z"/></svg>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="runIcon" d="M6 4l12 8-12 8z"/></svg>
         </button>
         <button class="icon" id="close">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
     </div>
-    <div class="session" id="session"></div>
+    <div class="session" id="session" aria-live="polite"></div>
     <div class="status" id="statusBar" style="display:none"><span class="dot" id="sdot"></span><span id="stext">idle</span></div>
   </div>
 
@@ -99,14 +116,18 @@
   var LANG = (new URLSearchParams(location.search).get("lang") === "tr") ? "tr" : "en";
   var STR = {
     en: {
-      placeholder: "Ask claudedive to do something on your screen…", run: "Run", control: "Control", observe: "Observe",
+      placeholder: "Ask claudedive to do something on your screen…", more: "Reply, or ask for the next thing…", run: "Run", stop: "Stop",
+      fresh: "New conversation", stopHint: "Esc twice stops it from anywhere", stopping: "stopping…", waiting: "waiting for your answer",
+      may: "Allow claudedive to do this?", allow: "Allow", deny: "Don't allow", allowed: "Allowed", denied: "Not allowed", stoppedText: "You stopped it. Tell it how to go on, or start a new conversation.", control: "Control", observe: "Observe",
       modeTitle: "Control: operate the PC to do the task (default). Observe: look only, don't touch.", hide: "Hide (Alt+Space)",
       idle: "idle", ready: "ready", stopped: "stopped",
       controlRunning: "running · control", observeRunning: "running · observe only",
       Observe: "Observe", Act: "Act", Done: "Done", Error: "Error", Stopped: "Stopped",
     },
     tr: {
-      placeholder: "claudedive'dan ekranında bir şey yapmasını iste…", run: "Çalıştır", control: "Kontrol", observe: "Gözlem",
+      placeholder: "claudedive'dan ekranında bir şey yapmasını iste…", more: "Yanıtla ya da sıradaki işi yaz…", run: "Çalıştır", stop: "Durdur",
+      fresh: "Yeni konuşma", stopHint: "Her yerden iki kez Esc ile durur", stopping: "durduruluyor…", waiting: "yanıtını bekliyor",
+      may: "claudedive bunu yapsın mı?", allow: "İzin ver", deny: "İzin verme", allowed: "İzin verildi", denied: "İzin verilmedi", stoppedText: "Durdurdun. Nasıl devam edeceğini yaz ya da yeni bir konuşma başlat.", control: "Kontrol", observe: "Gözlem",
       modeTitle: "Kontrol: görevi yapmak için bilgisayarı kullanır (varsayılan). Gözlem: yalnızca bakar, dokunmaz.", hide: "Gizle (Alt+Space)",
       idle: "boşta", ready: "hazır", stopped: "durduruldu",
       controlRunning: "çalışıyor · kontrol", observeRunning: "çalışıyor · yalnızca gözlem",
@@ -117,8 +138,8 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var session = $("session"), statusBar = $("statusBar"), sdot = $("sdot"), stext = $("stext");
-  var input = $("task"), runBtn = $("run"), autoWrap = $("autoWrap"), autoChk = $("auto"), autoLabel = $("autoLabel");
-  var running = false;
+  var input = $("task"), runBtn = $("run"), autoWrap = $("autoWrap"), freshBtn = $("fresh"), autoLabel = $("autoLabel");
+  var running = false, observe = false;
 
   // Apply static UI strings for the detected language
   document.documentElement.lang = LANG;
@@ -127,13 +148,45 @@
   autoLabel.textContent = T.control;   // default mode: Control (acts)
   autoWrap.title = T.modeTitle;
   $("close").title = T.hide;
+  $("close").setAttribute("aria-label", T.hide);
+  freshBtn.title = T.fresh;
+  freshBtn.setAttribute("aria-label", T.fresh);
 
-  // Mode toggle: unchecked = Control (default, acts); checked = Observe (look only)
+  // Mode toggle: off = Control (default, acts); on = Observe (look only)
   autoWrap.addEventListener("click", function () {
-    autoChk.checked = !autoChk.checked;
-    autoWrap.classList.toggle("on", autoChk.checked);
-    autoLabel.textContent = autoChk.checked ? T.observe : T.control;
+    if (running) return;
+    observe = !observe;
+    autoWrap.classList.toggle("on", observe);
+    autoWrap.setAttribute("aria-checked", String(observe));
+    autoLabel.textContent = observe ? T.observe : T.control;
+    if (window.cd) window.cd.mode(observe);
   });
+
+  freshBtn.addEventListener("click", function () {
+    if (running) return;
+    clear();
+    if (window.cd) window.cd.fresh(observe);
+    input.focus();
+  });
+
+  function clear() {
+    session.innerHTML = "";
+    session.classList.remove("show");
+    statusBar.style.display = "none";
+    freshBtn.hidden = true;
+    input.placeholder = T.placeholder;
+  }
+
+  function setRunning(on) {
+    running = on;
+    runBtn.classList.toggle("stop", on);
+    runBtn.disabled = false;
+    runBtn.title = on ? T.stopHint : "";
+    $("runLabel").textContent = on ? T.stop : T.run;
+    $("runIcon").setAttribute("d", on ? "M6 6h12v12H6z" : "M6 4l12 8-12 8z");
+    autoWrap.style.opacity = on ? .5 : 1;
+    freshBtn.hidden = on || !session.childElementCount;
+  }
 
   function report() {
     var h = document.body.scrollHeight;
@@ -142,7 +195,7 @@
   new ResizeObserver(report).observe($("app"));
 
   function iconFor(kind) { return { obs: "◎", act: "›", ok: "✓", err: "!", done: "■" }[kind] || "·"; }
-  var READONLY = { get_window_state: 1, list_windows: 1, list_apps: 1, screenshot: 1, focused: 1, activate_window: 1 };
+  var READONLY = { get_window_state: 1, list_windows: 1, list_apps: 1, screenshot: 1, focused: 1, wait_for_change: 1 };
 
   function addRow(cls, dcls, html) {
     var row = document.createElement("div");
@@ -164,37 +217,83 @@
     if (running) return;
     var task = input.value.trim();
     if (!task) return;
-    running = true;
+    pendingTask = task;
+    input.value = "";
+    setRunning(true);
+    if (window.cd) window.cd.run(task, observe);
+  }
+  var pendingTask = "";
+
+  function stop() {
+    if (!running || runBtn.disabled) return;
     runBtn.disabled = true;
-    session.innerHTML = "";
-    session.classList.add("show");
-    addRow("text", "obs", esc(task));
-    setStatus(true, (autoChk.checked ? T.observeRunning : T.controlRunning));
-    if (window.cd) window.cd.run(task, autoChk.checked); // second arg = observe-only
+    setStatus(true, T.stopping);
+    if (window.cd) window.cd.stop();
   }
 
-  runBtn.addEventListener("click", start);
+  // The question a human has to answer. No default button: a stray Enter must not say yes.
+  var cards = {};
+  function ask(d) {
+    var card = document.createElement("div");
+    card.className = "card";
+    card.setAttribute("role", "alertdialog");
+    card.innerHTML = "<h2>" + T.may + '</h2><div class="args">' + esc(d.reason) + '</div><div class="detail">' + esc(d.detail) + "</div>" +
+      '<div class="btns"><button type="button" class="deny">' + T.deny + '</button><button type="button" class="allow">' + T.allow + '</button><span class="left"></span></div>';
+    var end = Date.now() + d.ms, left = card.querySelector(".left");
+    var tick = function () { left.textContent = Math.max(0, Math.ceil((end - Date.now()) / 1000)) + " s"; };
+    tick();
+    cards[d.id] = { el: card, timer: setInterval(tick, 1000) };
+    card.querySelector(".deny").addEventListener("click", function () { window.cd.answer(d.id, false); });
+    card.querySelector(".allow").addEventListener("click", function () { window.cd.answer(d.id, true); });
+    session.appendChild(card);
+    session.scrollTop = session.scrollHeight;
+    setStatus(true, T.waiting);
+  }
+  function closeCard(id, ok) {
+    var c = cards[id];
+    if (!c) return;
+    delete cards[id];
+    clearInterval(c.timer);
+    c.el.classList.add("over");
+    c.el.querySelector("h2").textContent = ok ? T.allowed : T.denied;
+    c.el.querySelector(".btns").remove();
+    if (running && !runBtn.disabled) setStatus(true, observe ? T.observeRunning : T.controlRunning);
+  }
+
+  runBtn.addEventListener("click", function () { if (running) stop(); else start(); });
   $("form").addEventListener("submit", function (e) { e.preventDefault(); start(); });
   $("close").addEventListener("click", function () { if (window.cd) window.cd.hide(); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && window.cd) window.cd.hide(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !running && window.cd) window.cd.hide(); }); // while it runs, Esc twice means stop
 
   if (window.cd) window.cd.onEvent(function (d) {
-    if (d.kind === "text") addRow("text", "obs", esc(d.text));
+    if (d.kind === "start") {
+      if (d.fresh) session.innerHTML = "";
+      session.classList.add("show");
+      input.placeholder = T.more;
+      addRow("user", "obs", esc(pendingTask));
+      setStatus(true, observe ? T.observeRunning : T.controlRunning);
+    }
+    else if (d.kind === "approve") ask(d);
+    else if (d.kind === "approval-closed") closeCard(d.id, d.ok);
+    else if (d.kind === "stopped") { addRow("text", "err", esc(T.stoppedText)); finish(T.stopped); }
+    else if (d.kind === "text") addRow("text", "obs", esc(d.text));
     else if (d.kind === "tool") {
       var ro = READONLY[d.name];
       var args = d.input && Object.keys(d.input).length ? '<div class="args">' + esc(JSON.stringify(d.input)) + "</div>" : "";
       addRow("tool", ro ? "obs" : "act", '<div class="l1"><b>' + (ro ? T.Observe : T.Act) + '</b><span class="tool">' + esc(d.name) + "</span></div>" + args);
     } else if (d.kind === "done") {
+      var last = session.lastElementChild; // the final text also arrives as a message; show it once
+      if (last && last.classList.contains("text") && last.querySelector(".main").textContent.trim() === d.text) last.remove();
       addRow("done", "ok", '<div class="l1"><b>' + T.Done + '</b></div>' + (d.text ? '<div class="args" style="color:var(--fg)">' + esc(d.text) + "</div>" : ""));
       finish(T.ready);
-    } else if (d.kind === "error") { addRow("tool", "err", '<div class="l1"><b>' + T.Error + '</b></div><div class="args">' + esc(d.text) + "</div>"); finish(T.stopped); }
+    } else if (d.kind === "error") { session.classList.add("show"); addRow("tool", "err", '<div class="l1"><b>' + T.Error + '</b></div><div class="args">' + esc(d.text) + "</div>"); finish(T.stopped); }
     else if (d.kind === "end") {
-      if (d.code !== 0 && d.err) addRow("tool", "err", '<div class="l1"><b>' + T.Stopped + '</b></div><div class="args">' + esc(d.err) + "</div>");
-      finish(d.code === 0 ? T.ready : T.stopped);
+      addRow("tool", "err", '<div class="l1"><b>' + T.Stopped + '</b></div><div class="args">' + esc(d.stopped ? T.stoppedText : d.err) + "</div>");
+      finish(T.stopped);
     }
   });
 
-  function finish(state) { running = false; runBtn.disabled = false; setStatus(false, state); input.select(); }
+  function finish(state) { for (var id in cards) closeCard(id, false); setRunning(false); setStatus(false, state); }
 
   report();
 </script>

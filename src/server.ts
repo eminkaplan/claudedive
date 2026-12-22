@@ -9,7 +9,7 @@ import { ScriptRunner } from "./script.ts";
 import { connectControl } from "./control.ts";
 
 const helper = new HelperClient();
-const server = new McpServer({ name: "claudedive-ui", version: "0.2.0" });
+const server = new McpServer({ name: "claudedive-ui", version: "1.1.0" });
 
 // Who can say yes: the desktop app over its control pipe, or the person at the MCP client (elicitation).
 // With neither, whatever needs approval is refused.
@@ -281,13 +281,17 @@ server.registerTool("run_script", {
     "get_window_state and screenshot results display automatically unless emit:false. Use `return` to output a final value. " +
     "Batch predictable steps (launch, type, keys) and end with one get_window_state or wait_for_change.",
   inputSchema: { code: z.string(), timeout_ms: z.number().int().optional().describe("default 120000") },
-}, (a) => run(async () => {
+}, (a, { signal }) => run(async () => {
   outputs = [];
+  const cancel = () => scripts.cancel("cancelled by the user");
+  signal.addEventListener("abort", cancel);
   try {
     const value = await scripts.run(a.code, a.timeout_ms ?? 120000);
     if (value) outputs.push(text(value));
   } catch (e: any) {
     outputs.push(text(`script error: ${e?.message ?? e}`));
+  } finally {
+    signal.removeEventListener("abort", cancel);
   }
   const result = outputs;
   outputs = [];

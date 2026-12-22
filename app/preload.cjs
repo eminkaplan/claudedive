@@ -3,7 +3,10 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("cd", {
   run: (task, observe) => ipcRenderer.send("run", { task, observe }),
-  cancel: () => ipcRenderer.send("cancel"),
+  stop: () => ipcRenderer.send("stop"),
+  answer: (id, ok) => ipcRenderer.send("answer", { id, ok }),
+  fresh: (observe) => ipcRenderer.send("new", observe),
+  mode: (observe) => ipcRenderer.send("mode", observe),
   resize: (h) => ipcRenderer.send("resize", h),
   hide: () => ipcRenderer.send("hide"),
   quit: () => ipcRenderer.send("quit"),

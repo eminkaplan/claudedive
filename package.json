@@ -1,6 +1,6 @@
 {
   "name": "claudedive",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Claude-native desktop agent toolkit for Windows (MCP: UI Automation + input + screenshots)",
   "scripts": {
     "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1",
@@ -25,6 +25,9 @@
   "author": "Emin Kaplan <eminkaplan@live.com>",
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",
     "@modelcontextprotocol/sdk": "^1.32.3",

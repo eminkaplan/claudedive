@@ -2,7 +2,8 @@
   "mcpServers": {
     "claudedive-ui": {
       "command": "node",
-      "args": ["C:/Users/hp/DEV/claudedive/src/server.ts"]
+      "args": ["${CLAUDE_PROJECT_DIR:-.}/src/server.ts"],
+      "env": { "CLAUDEDIVE_OBSERVE_ONLY": "${CLAUDEDIVE_OBSERVE_ONLY:-}" }
     }
   }
 }
