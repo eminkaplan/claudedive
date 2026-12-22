@@ -87,3 +87,18 @@ yapıp modele yalnız değişeni gönderebiliriz. "Sürekli screenshot" yerine:
 
 Not: Astra ve modalite bilgilerinin bir kısmı üçüncü taraf yazılardan; resmi kaynak
 olan yalnız Anthropic dokümanı ve GitHub issue'su.
+
+## 6. Ölçüm — gecikme bugün nereye gidiyor (22.12.2026, bu makine)
+
+| Adım | Süre | Not |
+|---|---|---|
+| helper `list_windows` (soğuk / sıcak) | 124 ms / 1 ms | darboğaz değil |
+| helper `get_window_state` full / diff | 192 / 88 ms | **her çağrı screenshot iliştiriyor**: AX metni 8.5k karakter, screenshot 147k karakter |
+| helper `screenshot` | 52–60 ms | yakalama hızlı; pahalı olan modele göndermek |
+| `claude -p` soğuk başlangıç → init | ~6.4 s | bunun ~2 s'i SessionStart hook'ları; uygulama her görevde bunu ödüyor |
+| Opus tek tur ("ok") | ~2.2 s API | adım başı taban maliyet; büyük bağlamla artar |
+
+Sonuç: yerel taraf (UIA, input, yakalama) zaten ms düzeyinde. Gecikme (1) her görevde
+CLI'yi soğuk başlatmaktan, (2) her gözlemde gereksiz screenshot göndermekten,
+(3) tur sayısından ve (4) model adım süresinden geliyor. İlk üçü tamamen mühendislik;
+dördüncüsü kısmen (efor seviyesi, model yönlendirme, fast mode).
