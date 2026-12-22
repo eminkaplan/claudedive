@@ -1,0 +1,40 @@
+<svg width="960" height="300" viewBox="0 0 960 300" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Seconds per task: before 15.1, now 5.0. Input tokens per task: before 189 thousand, now 20 thousand.">
+  <style>
+    text { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
+  </style>
+  <rect width="960" height="300" rx="22" fill="#0B1A2B"/>
+  <rect x="0.5" y="0.5" width="959" height="299" rx="21.5" stroke="#1F3E58"/>
+
+  <!-- left panel: seconds per task (scale 0–16 s over 330 px) -->
+  <text x="40" y="52" fill="#EAF3F7" font-size="19" font-weight="700">Seconds per task</text>
+  <text x="40" y="76" fill="#8AA7B9" font-size="14">mean of 5 verified tasks · lower is better</text>
+  <g>
+    <text x="40" y="128" fill="#8AA7B9" font-size="14">before</text>
+    <path d="M110 112 H417.4 a4 4 0 0 1 4 4 V132 a4 4 0 0 1 -4 4 H110 Z" fill="#5D7A8C"/>
+    <text x="436" y="130" fill="#EAF3F7" font-size="16" font-weight="600">15.1 s</text>
+
+    <text x="40" y="180" fill="#8AA7B9" font-size="14">now</text>
+    <path d="M110 164 H209.1 a4 4 0 0 1 4 4 V184 a4 4 0 0 1 -4 4 H110 Z" fill="#1A9FB4"/>
+    <text x="224" y="182" fill="#EAF3F7" font-size="16" font-weight="600">5.0 s</text>
+    <text x="284" y="182" fill="#8AA7B9" font-size="14">3× faster</text>
+  </g>
+  <path d="M110 100 V200" stroke="#1F3E58"/>
+
+  <!-- right panel: input tokens per task (scale 0–230k over 330 px) -->
+  <text x="520" y="52" fill="#EAF3F7" font-size="19" font-weight="700">Input tokens per task</text>
+  <text x="520" y="76" fill="#8AA7B9" font-size="14">what the model has to read each task</text>
+  <g>
+    <text x="520" y="128" fill="#8AA7B9" font-size="14">before</text>
+    <path d="M590 112 H857.2 a4 4 0 0 1 4 4 V132 a4 4 0 0 1 -4 4 H590 Z" fill="#5D7A8C"/>
+    <text x="876" y="130" fill="#EAF3F7" font-size="16" font-weight="600">189k</text>
+
+    <text x="520" y="180" fill="#8AA7B9" font-size="14">now</text>
+    <path d="M590 164 H614.7 a4 4 0 0 1 4 4 V184 a4 4 0 0 1 -4 4 H590 Z" fill="#1A9FB4"/>
+    <text x="633" y="182" fill="#EAF3F7" font-size="16" font-weight="600">20k</text>
+    <text x="675" y="182" fill="#8AA7B9" font-size="14">9× less</text>
+  </g>
+  <path d="M590 100 V200" stroke="#1F3E58"/>
+
+  <text x="40" y="250" fill="#8AA7B9" font-size="14">Windows 11 · Claude Opus · <tspan fill="#EAF3F7">npm run bench</tspan> · before = Claude Code defaults, now = fast profile with a warm agent</text>
+  <text x="40" y="274" fill="#5D7A8C" font-size="13">Median 14.0 s → 4.3 s · screenshots sent: 4 → 0 · cost per task $0.216 → $0.025</text>
+</svg>

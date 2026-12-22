@@ -1,0 +1,75 @@
+<svg width="960" height="420" viewBox="0 0 960 420" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="claudedive command bar: the task 'Open Calculator and compute 25 × 4' runs in one tool call and answers 100 in 4.6 seconds">
+  <style>
+    text { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
+    .mono { font-family: 'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace; }
+    /* one 9 s loop; every element keys off the same clock */
+    .typing  { animation: type 9s steps(36, end) infinite; transform-box: fill-box; transform-origin: right center; }
+    .caret   { animation: caret 9s steps(36, end) infinite; }
+    .press   { animation: press 9s ease infinite; transform-box: fill-box; transform-origin: center; }
+    .session { animation: session 9s ease infinite; }
+    .row1    { animation: row1 9s ease infinite; }
+    .spin    { animation: spin 9s linear infinite; }
+    .row2    { animation: row2 9s ease infinite; }
+    .row3    { animation: row3 9s ease infinite; }
+    @keyframes type    { 0%, 4% { transform: scaleX(1); } 26%, 100% { transform: scaleX(0); } }
+    @keyframes caret   { 0%, 4% { opacity: 1; transform: translateX(0); } 26% { opacity: 1; transform: translateX(318px); } 27%, 100% { opacity: 0; transform: translateX(318px); } }
+    @keyframes press   { 0%, 27% { transform: scale(1); } 29% { transform: scale(.92); } 31%, 100% { transform: scale(1); } }
+    @keyframes session { 0%, 30% { opacity: 0; } 33%, 96% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes row1    { 0%, 34% { opacity: 0; transform: translateY(6px); } 38%, 96% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; } }
+    @keyframes spin    { 0%, 38% { opacity: 0; } 40%, 60% { opacity: 1; } 62%, 100% { opacity: 0; } }
+    @keyframes row2    { 0%, 62% { opacity: 0; transform: translateY(6px); } 66%, 96% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; } }
+    @keyframes row3    { 0%, 70% { opacity: 0; } 74%, 96% { opacity: 1; } 100% { opacity: 0; } }
+  </style>
+
+  <!-- desktop -->
+  <rect width="960" height="420" rx="22" fill="#081321"/>
+  <rect x="1" y="1" width="958" height="418" rx="21" stroke="#1F3E58"/>
+
+  <!-- command bar -->
+  <rect x="60" y="34" width="840" height="68" rx="16" fill="#0F2536" stroke="#1F3E58"/>
+  <g transform="translate(78 50) scale(0.0703)">
+    <rect width="512" height="512" rx="116" fill="#0B2A45"/>
+    <circle cx="256" cy="150" r="34" fill="#EAF3F7"/>
+    <path d="M188 214 L256 286 L324 214" fill="none" stroke="#EAF3F7" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M96 356 H416" stroke="#E8805A" stroke-width="26" stroke-linecap="round"/>
+  </g>
+  <text x="128" y="75" fill="#EAF3F7" font-size="19">Open Calculator and compute 25 × 4</text>
+  <!-- the cover that slides away = typing -->
+  <rect class="typing" x="126" y="52" width="318" height="32" fill="#0F2536"/>
+  <rect class="caret" x="126" y="56" width="2" height="26" fill="#27BCD1"/>
+  <rect x="660" y="51" width="98" height="34" rx="17" fill="#143047" stroke="#1F3E58"/>
+  <circle cx="680" cy="68" r="5" fill="#46C48F"/>
+  <text x="693" y="74" fill="#8AA7B9" font-size="15">Control</text>
+  <g class="press">
+    <rect x="770" y="49" width="114" height="38" rx="12" fill="#1A9FB4"/>
+    <text x="827" y="74" fill="#04121E" font-size="17" font-weight="700" text-anchor="middle">Run ↵</text>
+  </g>
+
+  <!-- live session -->
+  <g class="session">
+    <rect x="60" y="112" width="840" height="272" rx="16" fill="#0B1A2B" stroke="#1F3E58"/>
+    <text x="84" y="146" fill="#5D7A8C" font-size="13" font-weight="600" letter-spacing="1.2">SESSION · CONTROL</text>
+
+    <g class="row1">
+      <rect x="84" y="162" width="792" height="88" rx="10" fill="#0F2536"/>
+      <text x="104" y="190" fill="#27BCD1" font-size="15" font-weight="700">◎  run_script</text>
+      <text x="104" y="216" fill="#8AA7B9" font-size="14" class="mono">launch_app("calc") → type_text("25*4=") → wait_for_change()</text>
+      <text x="104" y="238" fill="#5D7A8C" font-size="13">one tool call · reads the result from the accessibility tree · no screenshot</text>
+      <g class="spin"><circle cx="852" cy="186" r="7" stroke="#27BCD1" stroke-width="2.5" stroke-dasharray="30 14"/></g>
+    </g>
+
+    <g class="row2">
+      <rect x="84" y="262" width="792" height="56" rx="10" fill="#0F2536"/>
+      <text x="104" y="296" fill="#EAF3F7" font-size="17">25 × 4 = <tspan font-weight="700">100</tspan>. Calculator is open and shows the result.</text>
+    </g>
+
+    <g class="row3">
+      <circle cx="96" cy="350" r="9" fill="#46C48F"/>
+      <path d="M91.5 350 l3 3 l6 -6.5" stroke="#04121E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="114" y="356" fill="#EAF3F7" font-size="15" font-weight="600">Done</text>
+      <text x="160" y="356" fill="#8AA7B9" font-size="15">Enter → answer in <tspan fill="#EAF3F7" font-weight="700">4.6 s</tspan> · 2 model turns · 0 screenshots</text>
+    </g>
+  </g>
+
+  <text x="480" y="406" fill="#5D7A8C" font-size="12" text-anchor="middle">Replay of a measured run on Windows 11 (Opus, warm agent)</text>
+</svg>
