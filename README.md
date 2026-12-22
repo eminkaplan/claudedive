@@ -9,8 +9,18 @@ OpenAI's Skydive, built on Claude via the Model Context Protocol.
 
 The design question it answers is not *what* such an agent does, but *how*: how a model observes and drives
 native Windows apps reliably, and how it does so safely. See [`references/security-design.md`](references/security-design.md).
-A design preview of the app UI (command bar, live observe→confirm→act session, the approval moment) is in
-[`design/claudedive-ui.html`](design/claudedive-ui.html).
+
+## Desktop app
+
+Launch `claudedive.exe` (or `npm run app`) and a frameless, always-on-top **floating command bar** appears at
+the top of the screen — modeled on Skydive. Type a task, press Enter, and the session expands below with the
+live trace. **Alt+Space** shows/hides it.
+
+- **No API key.** The brain is your installed Claude Code CLI (your subscription).
+- **Safe / Auto.** Starts in **Safe** mode (observe only). Flip to **Auto** to let it perform actions.
+- **Speaks your language.** The UI auto-detects the OS locale (English and Turkish), and the agent replies in it.
+
+The UI design source is [`design/claudedive-ui.html`](design/claudedive-ui.html); the live app is in [`app/`](app/).
 
 ## How it works
 
@@ -125,8 +135,8 @@ npm run smoke        # end-to-end check through the MCP protocol
 ```
 
 `npm run build` produces two executables: the **helper** (`claudedive-helper.exe`, the UI-automation backend) and
-the branded **launcher** (`claudedive.exe`, which just runs the agent CLI — `claudedive "<task>"`). The app icon
-lives in [`assets/`](assets/) as SVG, PNG, and a multi-size `.ico` embedded in the launcher.
+the branded **launcher** (`claudedive.exe`, which opens the desktop app). The app icon lives in
+[`assets/`](assets/) as SVG, PNG, and a multi-size `.ico` embedded in the launcher. The CLI is `npm run agent -- "<task>"`.
 
 Register the server with Claude Code via `.mcp.json` (already in the repo). The agent behaviour and the
 confirmation policy live in `.claude/skills/claudedive-windows/SKILL.md`.
