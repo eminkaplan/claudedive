@@ -1,4 +1,4 @@
-// Integration tests for the Claude Code guard hook, including per-run pre-approval.
+// Integration tests for the control-first Claude Code guard hook (observe-only, secret hand-off).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -19,22 +19,22 @@ function decide(toolName: string, toolInput: Record<string, unknown> = {}, env: 
 
 const mcp = (t: string) => `mcp__claudedive-ui__${t}`;
 
-test("read-only allowed, mutating asks by default", () => {
+test("read-only and UI control are allowed by default", () => {
   assert.equal(decide(mcp("get_window_state")), "allow");
-  assert.equal(decide(mcp("press_key")), "ask");
+  assert.equal(decide(mcp("press_key")), "allow");
+  assert.equal(decide(mcp("launch_app"), { app: "mspaint" }), "allow");
+  assert.equal(decide(mcp("drag"), { window: 1, from_x: 0, from_y: 0, to_x: 9, to_y: 9 }), "allow");
 });
 
-test("pre-approval allows a named mutating tool", () => {
-  assert.equal(decide(mcp("press_key"), {}, { CLAUDEDIVE_PREAPPROVE: "press_key,set_value" }), "allow");
-  assert.equal(decide(mcp("click"), {}, { CLAUDEDIVE_PREAPPROVE: "press_key,set_value" }), "ask", "unlisted tool still asks");
+test("observe-only mode withholds state-changing tools but keeps observation", () => {
+  const env = { CLAUDEDIVE_OBSERVE_ONLY: "1" };
+  assert.equal(decide(mcp("get_window_state"), {}, env), "allow");
+  assert.equal(decide(mcp("click"), { window: 1 }, env), "ask");
+  assert.equal(decide(mcp("launch_app"), { app: "mspaint" }, env), "ask");
 });
 
-test('pre-approval "*" allows all mutating tools', () => {
-  assert.equal(decide(mcp("click"), {}, { CLAUDEDIVE_PREAPPROVE: "*" }), "allow");
-});
-
-test("pre-approval never covers typed secrets (Tier A stays a human hand-off)", () => {
-  assert.equal(decide(mcp("type_text"), { allow_sensitive: true, text: "x" }, { CLAUDEDIVE_PREAPPROVE: "*" }), "ask");
+test("typed secrets always hand off to a human (even in control mode)", () => {
+  assert.equal(decide(mcp("type_text"), { allow_sensitive: true, text: "x" }), "ask");
 });
 
 test("non-claudedive tools are left to Claude Code (hook stays silent)", () => {

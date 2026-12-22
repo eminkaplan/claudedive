@@ -30,9 +30,9 @@
   .auto { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); cursor: pointer; }
   .auto .sw { width: 34px; height: 20px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); position: relative; transition: background .15s; }
   .auto .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
-  .auto.on .sw { background: color-mix(in srgb, var(--coral) 55%, transparent); border-color: var(--coral); }
+  .auto.on .sw { background: color-mix(in srgb, var(--accent) 55%, transparent); border-color: var(--accent); }
   .auto.on .sw::after { transform: translateX(14px); background: #fff; }
-  .auto.on { color: var(--coral); }
+  .auto.on { color: var(--accent); }
 
   button { font: inherit; cursor: pointer; border: 0; }
   .run { background: var(--accent); color: var(--accent-ink); font-weight: 650; font-size: 13.5px; height: 34px; padding: 0 16px; border-radius: 9px; display: flex; align-items: center; gap: 7px; }
@@ -99,17 +99,17 @@
   var LANG = (new URLSearchParams(location.search).get("lang") === "tr") ? "tr" : "en";
   var STR = {
     en: {
-      placeholder: "Ask claudedive to do something on your screen…", run: "Run", safe: "Safe", auto: "Auto",
-      autoTitle: "Auto: perform actions without asking. Off = observe only.", hide: "Hide (Alt+Space)",
+      placeholder: "Ask claudedive to do something on your screen…", run: "Run", control: "Control", observe: "Observe",
+      modeTitle: "Control: operate the PC to do the task (default). Observe: look only, don't touch.", hide: "Hide (Alt+Space)",
       idle: "idle", ready: "ready", stopped: "stopped",
-      runningSafe: "running · safe (observe only)", runningAuto: "running · auto",
+      controlRunning: "running · control", observeRunning: "running · observe only",
       Observe: "Observe", Act: "Act", Done: "Done", Error: "Error", Stopped: "Stopped",
     },
     tr: {
-      placeholder: "claudedive'dan ekranında bir şey yapmasını iste…", run: "Çalıştır", safe: "Güvenli", auto: "Oto",
-      autoTitle: "Oto: eylemleri sormadan yapar. Kapalı = yalnızca gözlemler.", hide: "Gizle (Alt+Space)",
+      placeholder: "claudedive'dan ekranında bir şey yapmasını iste…", run: "Çalıştır", control: "Kontrol", observe: "Gözlem",
+      modeTitle: "Kontrol: görevi yapmak için bilgisayarı kullanır (varsayılan). Gözlem: yalnızca bakar, dokunmaz.", hide: "Gizle (Alt+Space)",
       idle: "boşta", ready: "hazır", stopped: "durduruldu",
-      runningSafe: "çalışıyor · güvenli (yalnızca gözlem)", runningAuto: "çalışıyor · oto",
+      controlRunning: "çalışıyor · kontrol", observeRunning: "çalışıyor · yalnızca gözlem",
       Observe: "Gözlemle", Act: "Uygula", Done: "Bitti", Error: "Hata", Stopped: "Durduruldu",
     },
   };
@@ -124,15 +124,15 @@
   document.documentElement.lang = LANG;
   input.placeholder = T.placeholder;
   $("runLabel").textContent = T.run;
-  autoLabel.textContent = T.safe;
-  autoWrap.title = T.autoTitle;
+  autoLabel.textContent = T.control;   // default mode: Control (acts)
+  autoWrap.title = T.modeTitle;
   $("close").title = T.hide;
 
-  // Auto / Safe toggle
+  // Mode toggle: unchecked = Control (default, acts); checked = Observe (look only)
   autoWrap.addEventListener("click", function () {
     autoChk.checked = !autoChk.checked;
     autoWrap.classList.toggle("on", autoChk.checked);
-    autoLabel.textContent = autoChk.checked ? T.auto : T.safe;
+    autoLabel.textContent = autoChk.checked ? T.observe : T.control;
   });
 
   function report() {
@@ -169,8 +169,8 @@
     session.innerHTML = "";
     session.classList.add("show");
     addRow("text", "obs", esc(task));
-    setStatus(true, (autoChk.checked ? T.runningAuto : T.runningSafe));
-    if (window.cd) window.cd.run(task, autoChk.checked);
+    setStatus(true, (autoChk.checked ? T.observeRunning : T.controlRunning));
+    if (window.cd) window.cd.run(task, autoChk.checked); // second arg = observe-only
   }
 
   runBtn.addEventListener("click", start);
