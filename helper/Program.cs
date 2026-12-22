@@ -23,6 +23,7 @@ namespace ClaudeDive
             var stdin = new StreamReader(Console.OpenStandardInput(), utf8);
             var stdout = new StreamWriter(Console.OpenStandardOutput(), utf8);
             stdout.AutoFlush = true;
+            Events.Start();
             string line;
             while ((line = stdin.ReadLine()) != null)
             {
@@ -83,6 +84,8 @@ namespace ClaudeDive
                 case "type_text": return TypeText(a);
                 case "set_value": return SetValue(a);
                 case "secondary_action": return Secondary(a);
+                case "wait_for_change": return WaitForChange(a);
+                case "events": return Events.Since(a.Long("since", 0));
                 case "wait": Thread.Sleep(Math.Min(30000, a.Int("ms", 1000))); return "ok";
                 default: throw new Exception("unknown command: " + cmd);
             }
@@ -158,8 +161,11 @@ namespace ClaudeDive
                 if (all) { info["visible"] = Native.IsWindowVisible(h); info["cloaked"] = Native.IsCloaked(h); }
                 if (!string.IsNullOrEmpty(filter))
                 {
-                    string hay = (info["title"] + " " + info["app"] + " " + info["class"]).ToLowerInvariant();
-                    if (!hay.Contains(filter.ToLowerInvariant())) continue;
+                    // Title and app only: class names are shared ("chrome" would match every Chromium/Electron
+                    // window via Chrome_WidgetWin_1, e.g. ChatGPT or VS Code). A class matches only exactly.
+                    string f = filter.ToLowerInvariant();
+                    string hay = (info["title"] + " " + info["app"]).ToLowerInvariant();
+                    if (!hay.Contains(f) && Convert.ToString(info["class"]).ToLowerInvariant() != f) continue;
                 }
                 res.Add(info);
             }
@@ -226,17 +232,58 @@ namespace ClaudeDive
         static object GetState(Args a)
         {
             IntPtr h = Win(a);
-            // Let the UI settle after recent input (about 1s after an action, shorter otherwise).
-            int settle = a.Int("settle_ms", 800);
+            // After recent input, wait until the window stops changing (measured locally) instead of a fixed delay.
             int since = Environment.TickCount - Input.LastActionTick;
-            if (since < settle) Thread.Sleep(settle - since);
+            int maxSettle = a.Int("settle_ms", 1500);
             var res = new Dictionary<string, object>();
+            if (since < maxSettle)
+            {
+                if (since < 80) Thread.Sleep(80 - since); // give the app a moment to start reacting
+                res["settled_ms"] = Environment.TickCount - Input.LastActionTick + Watch.Settle(h, a.Int("quiet_ms", 200), Math.Max(150, maxSettle - since));
+            }
             res["window"] = WindowInfo(h);
+            Dictionary<string, object> acc = null;
             if (a.Bool("include_text", true))
-                res["accessibility"] = Tree.State(h, a.Str("mode", "auto"), a.Str("query", null), a.Int("max_nodes", 600), a.Bool("include_offscreen", false));
-            if (a.Bool("include_screenshot", true))
+            {
+                res["accessibility"] = acc = Tree.State(h, a.Str("mode", "auto"), a.Str("query", null), a.Int("max_nodes", 600), a.Bool("include_offscreen", false));
+                // Chromium/Electron build their accessibility tree only once an assistive client asks; the first read
+                // sees an empty shell. Give it a moment and read again rather than falling back to a screenshot.
+                for (int i = 0; i < 6 && Convert.ToInt32(acc["elements"]) < 8 && string.IsNullOrEmpty(a.Str("query", null))
+                                && Convert.ToString(((Dictionary<string, object>)res["window"])["class"]).StartsWith("Chrome_WidgetWin"); i++)
+                {
+                    Thread.Sleep(150);
+                    res["accessibility"] = acc = Tree.State(h, "full", null, a.Int("max_nodes", 600), a.Bool("include_offscreen", false));
+                }
+            }
+            // Screenshots are the expensive part for the model; by default send one only when the tree can't describe
+            // the window (canvas apps, games, remote desktops). "true" always, "false" never.
+            string shot = a.Str("include_screenshot", "auto").ToLowerInvariant();
+            bool sparse = acc != null && string.IsNullOrEmpty(a.Str("query", null)) && Convert.ToInt32(acc["elements"]) < 8;
+            if (shot == "true" || (shot == "auto" && sparse))
                 res["screenshot"] = Capture.Window(h, a.Int("max_edge", 1568));
+            else if (shot == "auto")
+                res["screenshot_omitted"] = true;
             return res;
+        }
+
+        static object WaitForChange(Args a)
+        {
+            IntPtr h = Win(a);
+            int timeout = Math.Max(100, Math.Min(30000, a.Int("timeout_ms", 8000)));
+            var r = Watch.ForChange(h, a.Str("until_text", null), timeout, a.Int("quiet_ms", 250), a.Int("stable_ms", 1500), q =>
+            {
+                var st = Tree.State(h, "full", q, 50, false);
+                return Convert.ToInt32(st["elements"]) > 0;
+            });
+            if (Native.IsWindow(h))
+            {
+                r["window"] = WindowInfo(h);
+                if (a.Bool("include_text", true))
+                    r["accessibility"] = Tree.State(h, "auto", null, a.Int("max_nodes", 600), false);
+                if (a.Bool("include_screenshot", false))
+                    r["screenshot"] = Capture.Window(h, a.Int("max_edge", 1568));
+            }
+            return r;
         }
 
         static object Focused()
@@ -295,6 +342,7 @@ namespace ClaudeDive
             if (hwnd == 0) return;
             IntPtr h = Win(a);
             Input.EnsureForeground(h);
+            Watch.MarkBefore(h);
             if (p.HasValue && !a.Bool("force", false))
             {
                 var pt = new POINT { X = p.Value.X, Y = p.Value.Y };
@@ -387,8 +435,21 @@ namespace ClaudeDive
                 try { focused = AutomationElement.FocusedElement; } catch (Exception) { }
                 GuardPassword(focused, a);
             }
-            Input.TypeText(text);
-            return new Dictionary<string, object> { { "ok", true }, { "chars", text.Length } };
+            // auto: paste text of 3+ characters (atomic, immune to apps that garble key bursts), keys otherwise.
+            // Tabs mean "next field" to the model, so text with tabs is always typed. Secrets never touch the clipboard.
+            string mode = a.Str("mode", "auto").ToLowerInvariant();
+            bool sensitive = a.Bool("allow_sensitive", false);
+            string body = text.TrimEnd('\r', '\n');
+            bool enter = body.Length < text.Length;
+            string method = "keys";
+            if (!sensitive && text.IndexOf('\t') < 0 && (mode == "paste" || (mode == "auto" && body.Length >= 3))
+                && Clip.Paste(body, a.Int("paste_timeout_ms", 1500)))
+            {
+                method = "paste";
+                if (enter) { Thread.Sleep(30); Input.Chord(new List<ushort> { 0x0D }, 0); }
+            }
+            else Input.TypeText(text, a.Int("char_delay_ms", 0));
+            return new Dictionary<string, object> { { "ok", true }, { "chars", text.Length }, { "method", method } };
         }
 
         static object SetValue(Args a)
@@ -397,6 +458,7 @@ namespace ClaudeDive
             GuardPassword(el, a);
             object vp;
             if (!el.TryGetCurrentPattern(ValuePattern.Pattern, out vp)) throw new Exception("element does not support setting a value; click it and use type_text");
+            Watch.MarkBefore(Win(a));
             ((ValuePattern)vp).SetValue(a.Req("value"));
             Input.LastActionTick = Environment.TickCount;
             return "ok";
@@ -407,6 +469,7 @@ namespace ClaudeDive
             var el = Tree.Element(a.Long("window", 0), a.Int("element", 0));
             string action = a.Req("action").Trim().ToLowerInvariant().Replace(" ", "_");
             object pat;
+            Watch.MarkBefore(Win(a));
             Input.LastActionTick = Environment.TickCount;
             switch (action)
             {

@@ -164,16 +164,99 @@ namespace ClaudeDive
         public static void KeysDown(List<ushort> keys) { var l = new List<INPUT>(); foreach (var k in keys) l.Add(Key(k, false)); Send(l); }
         public static void KeysUp(List<ushort> keys) { var l = new List<INPUT>(); for (int i = keys.Count - 1; i >= 0; i--) l.Add(Key(keys[i], true)); Send(l); }
 
-        public static void TypeText(string text)
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern short VkKeyScanEx(char ch, IntPtr hkl);
+        [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
+        [DllImport("user32.dll")] static extern uint MapVirtualKeyEx(uint code, uint mapType, IntPtr hkl);
+        [DllImport("user32.dll")] static extern short GetKeyState(int vk);
+
+        // A character as real key strokes on the focused window's keyboard layout, or null when the layout can't
+        // produce it plainly (AltGr/dead keys, Caps Lock on for letters) — then VK_PACKET is used instead.
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int ToUnicodeEx(uint vk, uint scan, byte[] state, System.Text.StringBuilder buf, int size, uint flags, IntPtr hkl);
+
+        static readonly Dictionary<IntPtr, Dictionary<char, int>> DeadMaps = new Dictionary<IntPtr, Dictionary<char, int>>();
+
+        // Characters that are dead keys on this layout (VkKeyScanEx often can't see them), as vk | shift << 8.
+        static Dictionary<char, int> DeadKeys(IntPtr hkl)
         {
+            Dictionary<char, int> map;
+            if (DeadMaps.TryGetValue(hkl, out map)) return map;
+            map = new Dictionary<char, int>();
+            var sb = new System.Text.StringBuilder(8);
+            foreach (int shift in new[] { 0, 1, 6, 7 })
+            {
+                var ks = new byte[256];
+                if ((shift & 1) != 0) { ks[0x10] = 0x80; ks[0xA0] = 0x80; }
+                if ((shift & 6) != 0) { ks[0x11] = 0x80; ks[0xA2] = 0x80; ks[0x12] = 0x80; ks[0xA5] = 0x80; }
+                for (uint vk = 0x08; vk < 0xFF; vk++)
+                {
+                    sb.Length = 0;
+                    // flags 4: don't touch the kernel's dead-key buffer (Windows 10 1607+)
+                    if (ToUnicodeEx(vk, MapVirtualKeyEx(vk, 0, hkl), ks, sb, 8, 4, hkl) == -1 && sb.Length > 0 && !map.ContainsKey(sb[0]))
+                        map[sb[0]] = (int)vk | (shift << 8);
+                }
+            }
+            DeadMaps[hkl] = map;
+            return map;
+        }
+
+        static List<INPUT> AsKeys(char c, IntPtr hkl, bool caps)
+        {
+            int dead;
+            bool isDead = DeadKeys(hkl).TryGetValue(c, out dead);
+            short vs = isDead ? (short)dead : VkKeyScanEx(c, hkl);
+            if (vs == -1) return null;
+            ushort vk = (ushort)(vs & 0xff);
+            int shift = (vs >> 8) & 0xff;
+            if (vk == 0 || (shift & ~7) != 0) return null;
+            if (caps && char.IsLetter(c)) return null;
+            var l = new List<INPUT>();
+            if (isDead || (MapVirtualKeyEx(vk, 2 /* VK_TO_CHAR */, hkl) & 0x80000000) != 0)
+            {
+                // Dead key (^ ` ´ ¨ on many layouts): apps compose VK_PACKET with it too and eat the next letter
+                // (^ then e = ê). The layout's own recipe for the bare character is the dead key, then Space.
+                var mods = new List<ushort>();
+                if ((shift & 2) != 0) mods.Add(0x11);
+                if ((shift & 4) != 0) mods.Add(0x12);
+                if ((shift & 1) != 0) mods.Add(0x10);
+                foreach (var m in mods) l.Add(Key(m, false));
+                l.Add(Key(vk, false));
+                l.Add(Key(vk, true));
+                for (int i = mods.Count - 1; i >= 0; i--) l.Add(Key(mods[i], true));
+                l.Add(Key(0x20, false));
+                l.Add(Key(0x20, true));
+                return l;
+            }
+            if (shift > 1) return null; // AltGr characters: VK_PACKET, so Ctrl+Alt never reaches app shortcuts
+            if (shift == 1) l.Add(Key(0x10, false));
+            l.Add(Key(vk, false));
+            l.Add(Key(vk, true));
+            if (shift == 1) l.Add(Key(0x10, true));
+            return l;
+        }
+
+        // Real key strokes where the layout allows, VK_PACKET otherwise. Some apps (Windows 11 Notepad's text
+        // suggestions) process VK_PACKET asynchronously and garble every word after the first into its last letter.
+        // perCharMs > 0 sends one character per SendInput with that pause, for apps that still drop bursts.
+        public static void TypeText(string text, int perCharMs)
+        {
+            uint pid;
+            IntPtr hkl = GetKeyboardLayout(Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out pid));
+            bool caps = (GetKeyState(0x14) & 1) != 0;
             var batch = new List<INPUT>();
             foreach (char c in text)
             {
                 if (c == '\r') continue;
                 if (c == '\n') { batch.Add(Key(0x0D, false)); batch.Add(Key(0x0D, true)); }
                 else if (c == '\t') { batch.Add(Key(0x09, false)); batch.Add(Key(0x09, true)); }
-                else { batch.Add(Unicode(c, false)); batch.Add(Unicode(c, true)); }
-                if (batch.Count >= 64) { Send(batch); batch.Clear(); Thread.Sleep(8); }
+                else
+                {
+                    var keys = AsKeys(c, hkl, caps);
+                    if (keys != null) batch.AddRange(keys);
+                    else { batch.Add(Unicode(c, false)); batch.Add(Unicode(c, true)); }
+                }
+                if (perCharMs > 0) { Send(batch); batch.Clear(); Thread.Sleep(perCharMs); }
+                else if (batch.Count >= 64) { Send(batch); batch.Clear(); Thread.Sleep(8); }
             }
             Send(batch);
         }

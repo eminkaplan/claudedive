@@ -25,14 +25,29 @@ export const TOOL_DEFS: Anthropic.Tool[] = [
   {
     name: "get_window_state",
     description:
-      "Observe a window: a numbered accessibility tree (act on elements by [index]) plus a screenshot. " +
+      "Observe a window: a numbered accessibility tree (act on elements by [index]); a screenshot only when the tree can't describe the window. " +
       "Call this after actions that change the UI. Use `query` to narrow a large tree.",
     input_schema: {
       type: "object",
       properties: {
         window: { type: "number", description: "Window id" },
         query: { type: "string", description: "Only elements whose line contains this text, plus ancestors" },
-        include_screenshot: { type: "boolean", description: "default true" },
+        include_screenshot: { type: "boolean", description: "default: only when the tree can't describe the window" },
+      },
+      required: ["window"],
+    },
+  },
+  {
+    name: "wait_for_change",
+    description:
+      "Wait (watching locally) until the window changes and settles after your last input, or until until_text appears in it. " +
+      "Returns the new state. Use it instead of sleeping or observing repeatedly.",
+    input_schema: {
+      type: "object",
+      properties: {
+        window: { type: "number", description: "Window id" },
+        until_text: { type: "string", description: "Wait for this text instead of any change" },
+        timeout_ms: { type: "number", description: "default 8000" },
       },
       required: ["window"],
     },
@@ -121,7 +136,7 @@ export const TOOL_DEFS: Anthropic.Tool[] = [
 ];
 
 // Tools whose result should carry the screenshot image back to the model.
-const VISUAL = new Set(["get_window_state"]);
+const VISUAL = new Set(["get_window_state", "wait_for_change"]);
 
 export interface HelperLike {
   call(cmd: string, args?: Record<string, unknown>): Promise<any>;

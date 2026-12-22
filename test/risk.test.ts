@@ -7,7 +7,7 @@ const mcp = (t: string) => `mcp__claudedive-ui__${t}`;
 const CONTROL = ["launch_app", "click", "type_text", "press_key", "set_value", "scroll", "drag", "secondary_action"];
 
 test("observation is auto-approved", () => {
-  for (const t of ["list_windows", "list_apps", "get_window_state", "screenshot", "focused", "activate_window"]) {
+  for (const t of ["list_windows", "list_apps", "get_window_state", "wait_for_change", "events", "screenshot", "focused", "activate_window"]) {
     assert.equal(classify(mcp(t)).decision, "allow", t);
   }
 });
@@ -38,6 +38,8 @@ test("run_script runs as UI control; observe-only withholds a mutating script", 
   assert.equal(classify(mcp("run_script"), { code: mut }).decision, "allow");
   assert.equal(classify(mcp("run_script"), { code: ro }, { observeOnly: true }).decision, "allow", "read-only script still allowed");
   assert.equal(classify(mcp("run_script"), { code: mut }, { observeOnly: true }).decision, "ask");
+  const waits = "await ui.wait_for_change({window:1, until_text:\"Kaydet\"}); return await ui.events({since:0})";
+  assert.equal(classify(mcp("run_script"), { code: waits }, { observeOnly: true }).decision, "allow", "waiting/events are observation");
 });
 
 test("unknown tool asks", () => {
