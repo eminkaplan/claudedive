@@ -49,7 +49,7 @@
     <rect x="698" y="270" width="160" height="40" rx="20" fill="#123845" stroke="#27BCD1" stroke-opacity="0.5"/>
     <text x="778" y="296" fill="#7FDCEA" text-anchor="middle">No API key</text>
     <rect x="870" y="270" width="214" height="40" rx="20" fill="#3A2017" stroke="#EA835D" stroke-opacity="0.6"/>
-    <text x="977" y="296" fill="#F2A98C" text-anchor="middle">4.3 s median task</text>
+    <text x="977" y="296" fill="#F2A98C" text-anchor="middle">Esc twice stops it</text>
   </g>
 
   <!-- the desktop surface the diver pierces -->

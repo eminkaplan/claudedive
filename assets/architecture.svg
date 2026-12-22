@@ -1,4 +1,4 @@
-<svg width="960" height="380" viewBox="0 0 960 380" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Architecture: you type a task into the claudedive app, which hands it to a warm Claude Code process (Opus). Claude calls the MCP server, which talks to the C# helper. The helper reads UI Automation trees, sends input or pastes, watches for changes, hooks system events, and captures screenshots only when needed.">
+<svg width="960" height="380" viewBox="0 0 960 380" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Architecture: you type a task into the claudedive app, which hands it to a warm Claude Code process (Opus). Claude calls the MCP server, which checks every command against the policy and talks to the C# helper. The helper reads UI Automation trees, sends input or pastes, watches for changes, hooks system events, and captures screenshots only when needed.">
   <style>
     text { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
     .t { fill: #EAF3F7; font-size: 15px; font-weight: 700; }
@@ -34,7 +34,7 @@
 
   <rect class="box" x="616" y="56" width="140" height="72" rx="12"/>
   <text class="t" x="686" y="87" text-anchor="middle">MCP server</text>
-  <text class="s" x="686" y="107" text-anchor="middle">tools + run_script</text>
+  <text class="s" x="686" y="107" text-anchor="middle">policy · run_script</text>
 
   <rect class="box" x="790" y="56" width="136" height="72" rx="12"/>
   <text class="t" x="858" y="87" text-anchor="middle">helper (C#)</text>
@@ -79,5 +79,5 @@
   <text class="s" x="842" y="242" text-anchor="middle">screenshot only when</text>
   <text class="s" x="842" y="260" text-anchor="middle">the tree isn't enough</text>
 
-  <text x="40" y="352" fill="#8AA7B9" font-size="13">Perception happens locally, in milliseconds. Claude receives text results (tree diffs, events, a settle signal), not a stream of frames.</text>
+  <text x="40" y="352" fill="#8AA7B9" font-size="13">Watching for changes is local. The window text Claude needs, and sometimes a screenshot, goes to the model at Anthropic.</text>
 </svg>

@@ -13,17 +13,21 @@ sürekli screenshot alarak Skydive kadar iyi olabilir mi?
   yüksek fps ile izliyor ("zoom in time").
 - **Canlı akış yok:** Realtime API ve Assistants Astra'yı desteklemiyor; canlı
   yayın desteklenmiyor.
-- Hiçbir kaynak Astra'nın computer_use / Codex / Skydive'da ekranı canlı video
-  olarak izlediğini söylemiyor. "Ekran kaydı" = bir kez kaydedip yüklediğin dosya
+- Bu maddeler Astra'nın API'si içindir. Skydive ise başka bir modelle canlı video kullanıyor (bölüm 2). "Ekran kaydı" = bir kez kaydedip yüklediğin dosya
   (ör. "görevi bir kez kamerada yap, model öğrensin").
 - Maliyet: ~$0.40/dk video (API), ses 20 token/sn. 24 saate kadar "persistent mode".
 
-## 2. Skydive'ın kendisi nasıl görüyor (kendi tersine mühendisliğimiz)
+## 2. Skydive'ın kendisi nasıl görüyor
 
-`@oai/sky`: UI Automation ağacı (indeksli elemanlar + **diff**), SendInput,
-Windows.Graphics.Capture ile görüntü. Yani Skydive de video izlemiyor; hızını
-**metin tabanlı AX ağacı + diff** ve kod modundan (`cua_repl`) alıyor. claudedive bu
-mimariyi zaten kopyalıyor (`helper/Tree.cs` diff, `run_script`).
+> **Düzeltme (22.12.2026).** Burada "Skydive de video izlemiyor" yazıyordu. Yanlıştı: yalnızca yerel `@oai/sky` paketine
+> bakılarak varılmış bir sonuçtu.
+
+Yayımlanan bilgilere göre 14.12.2026'da çıkan Skydive, tüm masaüstünün **sürekli videosunu** ve ham mikrofon sesini
+GPT-6.1 Terra'ya akıtıyor
+([Developers Digest](https://www.developersdigest.tech/blog/openai-skydive-realtime-computer-use-developer-guide-2026),
+[mlllm.io](https://mlllm.io/articles/4078-openai-unveils-skydive-continuous-video-stream-replaces-screenshots-for-computer-control/);
+üçüncü taraf kaynaklar). Yerelde gördüğümüz `@oai/sky` paketinde UI Automation ağacı + diff, SendInput ve
+Windows.Graphics.Capture da var. claudedive yalnızca bu ikinci yolu izliyor: metin ağacı, diff ve kod modu.
 
 ## 3. Claude'da en güncel durum
 
@@ -37,9 +41,8 @@ mimariyi zaten kopyalıyor (`helper/Tree.cs` diff, `run_script`).
 
 ## 4. Sonuç
 
-Fark "screenshot vs video" değil, **algı döngüsünün gecikmesi**. Astra bile masaüstü
-ajanında canlı video izlemiyor; Skydive'ın hızı AX ağacı + diff'ten geliyor. Claude'un
-video/ses girdisi olmadığı için modeli değiştiremeyiz — ama algıyı **olay güdümlü**
+Fark gerçek: Skydive'ın modeli canlı video ve ses alıyor, Claude almıyor. Hareket ve ses gerektiren işlerde claudedive
+onun yerini tutmaz. Sıradan uygulama, form ve web işlerinde ise darboğaz **algı döngüsünün gecikmesi**; orada algıyı **olay güdümlü**
 yapıp modele yalnız değişeni gönderebiliriz. "Sürekli screenshot" yerine:
 
 1. **UIA olay aboneliği** (helper): `StructureChanged`, `PropertyChanged`
@@ -104,6 +107,10 @@ CLI'yi soğuk başlatmaktan, (2) her gözlemde gereksiz screenshot göndermekten
 dördüncüsü kısmen (efor seviyesi, model yönlendirme, fast mode).
 
 ## 7. Sonuç — `feat/low-latency` (22.12.2026)
+
+> Bu tablo güvenlik değişikliklerinden önceki koda ait ve örneklem küçük (5–10 koşu). "15.1 → 5.0 s" soğuk başlangıcı
+> sıcak başlangıçla karşılaştırıyor; soğuktan soğuğa fark 15.1 → 7.5 s idi. Güncel ölçümler ve her koşunun sayıları:
+> [`bench/results/`](../bench/results/).
 
 `npm run bench`: 5 sabit görev (pencere başlığı okuma, Hesap Makinesi, Not Defteri'ne yazma, Chrome'da
 example.com, Ayarlar > Hakkında). Başarı modelin beyanıyla değil ekrandaki durumla doğrulanıyor. Görev başı

@@ -30,7 +30,11 @@ Operating the PC is the point of this tool, so **ordinary UI control runs withou
 
 When you do confirm, say what will happen, to what, and how to undo it; prepare everything first and ask only at the step with impact.
 
-**Observe-only runs.** The host can set `CLAUDEDIVE_OBSERVE_ONLY=1` for a look-but-don't-touch run; the guard hook then withholds every state-changing tool and you just report what you see.
+**What the server asks by itself.** Typing a secret, starting a shell, interpreter or unknown program, the Run dialog and terminal windows need the user's approval; the server asks them, also for `ui.*` calls inside `run_script`. If a call is declined, don't look for another way to the same result: say what was declined and go on with what doesn't need it, or stop.
+
+**The user can take over.** Esc pressed twice stops everything: tell the user what was done so far and wait for them. Moving the mouse pauses input; if a call reports that the user took the mouse, observe again before going on.
+
+**Observe-only runs.** The host can set `CLAUDEDIVE_OBSERVE_ONLY=1` for a look-but-don't-touch run; the server then refuses everything that touches the desktop and you just report what you see.
 
 ## Agent-to-agent boundary
 

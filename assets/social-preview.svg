@@ -45,7 +45,7 @@
     <rect x="644" y="458" width="160" height="48" rx="24" fill="#123845" stroke="#27BCD1" stroke-opacity="0.5"/>
     <text x="724" y="489" fill="#7FDCEA">No API key</text>
     <rect x="820" y="458" width="228" height="48" rx="24" fill="#3A2017" stroke="#EA835D" stroke-opacity="0.6"/>
-    <text x="934" y="489" fill="#F2A98C">4.3 s median task</text>
+    <text x="934" y="489" fill="#F2A98C">Esc twice stops it</text>
   </g>
 
   <path d="M120 568 H1160" stroke="#E8805A" stroke-width="3" stroke-linecap="round" opacity="0.5"/>

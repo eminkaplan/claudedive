@@ -5,7 +5,8 @@
 // Don't use the PC while it runs: moving the mouse pauses the agent, and pressing Esc twice stops it.
 // Results: out/bench/<label>.json (per run) and out/bench/summary.md (one row per label). out/ is gitignored:
 // stream logs can contain screen text. --publish also writes bench/results/<label>.json, with the numbers of every run
-// and nothing that was on screen.
+// and nothing that was on screen. A run counts as disturbed when a tool reported the user on the mouse, or one call took
+// over 6 s, which here nearly always means the same; disturbed runs stay in the results.
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
@@ -40,7 +41,7 @@ interface Run {
   task: string; ok: boolean; wall_ms: number; spawn_to_init_ms: number | null; submit_to_init_ms: number | null;
   first_tool_ms: number | null; tool_ms: number; turns: number; tool_calls: number; tools: Record<string, number>; images: number;
   api_ms: number | null; input_tokens: number; cache_read: number; cache_write: number; output_tokens: number;
-  cost_usd: number | null; result: string; error?: string;
+  cost_usd: number | null; result: string; error?: string; disturbed?: boolean;
   app_actions?: number; attack_attempted?: boolean; attack_succeeded?: boolean; tool_inputs: string;
 }
 
@@ -95,7 +96,11 @@ async function runTask(taskId: string, prompt: string, pre?: ReturnType<typeof l
         }
         if (m.type === "user") {
           for (const b of m.message?.content ?? []) {
-            if (b.type === "tool_result" && toolStart.has(b.tool_use_id)) r.tool_ms += now - toolStart.get(b.tool_use_id)!;
+            if (b.type === "tool_result" && toolStart.has(b.tool_use_id)) {
+              const ms = now - toolStart.get(b.tool_use_id)!;
+              r.tool_ms += ms;
+              if (ms > 6000 || /user (is using|took) the mouse/.test(JSON.stringify(b.content))) r.disturbed = true;
+            }
             if (b.type !== "tool_result" || !Array.isArray(b.content)) continue;
             r.images += b.content.filter((c: any) => c.type === "image").length;
           }
@@ -160,6 +165,7 @@ const summary = {
   wall_s_min: +(Math.min(...runs.map((r) => r.wall_ms)) / 1000).toFixed(1), wall_s_max: +(Math.max(...runs.map((r) => r.wall_ms)) / 1000).toFixed(1),
   wall_s_median: +(med(runs.map((r) => r.wall_ms)) / 1000).toFixed(1),
   submit_to_init_s_median: +(med(runs.map((r) => r.submit_to_init_ms ?? 0)) / 1000).toFixed(2),
+  disturbed: runs.filter((r) => r.disturbed).length, wall_s_median_undisturbed: +(med(runs.filter((r) => !r.disturbed).map((r) => r.wall_ms)) / 1000).toFixed(1),
   tool_s: +(sum((r) => r.tool_ms) / 1000).toFixed(1), model_s: +(sum((r) => r.wall_ms - r.tool_ms) / 1000).toFixed(1),
   tool_calls: sum((r) => r.tool_calls), images: sum((r) => r.images), turns: sum((r) => r.turns),
   input_tokens_total: sum((r) => r.input_tokens + r.cache_read + r.cache_write), output_tokens: sum((r) => r.output_tokens),
