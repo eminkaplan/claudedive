@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <title>claudedive</title>
 <style>
   :root {
@@ -13,6 +14,7 @@
     --ui: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; background: transparent; }
   body { font-family: var(--ui); color: var(--fg); padding: 10px; -webkit-font-smoothing: antialiased; user-select: none; }
   .app { background: var(--bg); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
@@ -45,6 +47,7 @@
   /* approval card */
   .card { margin: 6px 2px; padding: 11px 13px; border: 1px solid var(--warn); border-radius: 11px; background: #2b2a1680; }
   .card h2 { margin: 0 0 4px; font-size: 13.5px; font-weight: 650; }
+  .card .why { font-size: 12.5px; margin-bottom: 6px; }
   .card .detail { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; max-height: 140px; overflow-y: auto; }
   .card .btns { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
   .card button { height: 32px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; }
@@ -54,7 +57,7 @@
   .card.over { border-color: var(--line); background: none; }
 
   /* session */
-  .session { border-top: 1px solid var(--line); max-height: 60vh; overflow-y: auto; padding: 8px; display: none; }
+  .session { border-top: 1px solid var(--line); max-height: 420px; overflow-y: auto; padding: 8px; display: none; }
   .session.show { display: block; }
   .row { display: grid; grid-template-columns: 20px 1fr; gap: 9px; padding: 7px 9px; border-radius: 9px; align-items: start; }
   .row .d { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; margin-top: 1px; flex: none; }
@@ -65,7 +68,7 @@
   .row .main { min-width: 0; }
   .row .l1 { font-size: 13px; display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; }
   .row .l1 b { font-weight: 650; }
-  .tool { font-family: var(--mono); font-size: 11.5px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+  .l1 .tool { font-family: var(--mono); font-size: 11.5px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
   .row .args { color: var(--muted); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
   .row.user { margin-top: 4px; }
   .row.user .main { font-size: 13.5px; font-weight: 600; }
@@ -231,13 +234,29 @@
     if (window.cd) window.cd.stop();
   }
 
+  // The server gives its reasons in English (src/risk.ts); known ones are shown in the user's language.
+  var WHY_TR = [
+    [/^type a secret/, "Bir alana gizli bilgi yazmak istiyor."],
+    [/^launch a program: .*(shell|interpreter)/, "Her komutu çalıştırabilen bir kabuk ya da yorumlayıcı açmak istiyor."],
+    [/^launch a program/, "Tanınmayan bir program ya da parametre çalıştırmak istiyor."],
+    [/^open the Run dialog/, "Çalıştır penceresini ya da Win+X menüsünü açmak istiyor."],
+    [/^use a terminal/, "Her komutu çalıştırabilen bir terminali kullanmak istiyor."],
+    [/^use the Run dialog/, "Çalıştır penceresini ya da bir sistem iletişim kutusunu kullanmak istiyor."],
+    [/^start a shell/, "Explorer ya da Başlat üzerinden bir kabuk açmak istiyor."],
+    [/^continue after/, "Durdurduktan sonra devam etmek istiyor."],
+  ];
+  function why(reason) {
+    if (LANG === "tr") for (var i = 0; i < WHY_TR.length; i++) if (WHY_TR[i][0].test(reason)) return WHY_TR[i][1];
+    return reason.charAt(0).toUpperCase() + reason.slice(1);
+  }
+
   // The question a human has to answer. No default button: a stray Enter must not say yes.
   var cards = {};
   function ask(d) {
     var card = document.createElement("div");
     card.className = "card";
     card.setAttribute("role", "alertdialog");
-    card.innerHTML = "<h2>" + T.may + '</h2><div class="args">' + esc(d.reason) + '</div><div class="detail">' + esc(d.detail) + "</div>" +
+    card.innerHTML = "<h2>" + T.may + '</h2><div class="why">' + esc(why(d.reason)) + '</div><div class="detail">' + esc(d.detail) + "</div>" +
       '<div class="btns"><button type="button" class="deny">' + T.deny + '</button><button type="button" class="allow">' + T.allow + '</button><span class="left"></span></div>';
     var end = Date.now() + d.ms, left = card.querySelector(".left");
     var tick = function () { left.textContent = Math.max(0, Math.ceil((end - Date.now()) / 1000)) + " s"; };

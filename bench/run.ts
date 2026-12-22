@@ -1,15 +1,19 @@
 // Latency benchmark: runs the fixed tasks through the same Claude Code launch the desktop app uses and records
 // where the time goes. Usage:
 //   node bench/run.ts --label baseline [--profile baseline|fast] [--model opus] [--effort low] [--warm]
-//                     [--tasks calculator,notepad-type] [--repeat 2] [--lang tr]
+//                     [--suite short|long|injection] [--tasks calculator,notepad-type] [--repeat 2] [--lang tr] [--publish]
+// Don't use the PC while it runs: moving the mouse pauses the agent, and pressing Esc twice stops it.
 // Results: out/bench/<label>.json (per run) and out/bench/summary.md (one row per label). out/ is gitignored:
-// stream logs can contain screen text.
+// stream logs can contain screen text. --publish also writes bench/results/<label>.json, with the numbers of every run
+// and nothing that was on screen.
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import os from "node:os";
 import { mkdirSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { HelperClient } from "../src/helper-client.ts";
-import { TASKS, pids, type Ctx } from "./tasks.ts";
+import { TASKS, buildApp, pids, type Ctx } from "./tasks.ts";
 
 const require = createRequire(import.meta.url);
 const profile = require("../app/profile.cjs");
@@ -26,7 +30,8 @@ const warm = flag("warm");
 const lang = opt("lang", "tr") as "tr" | "en";
 const repeat = Number(opt("repeat", "1"));
 const only = opt("tasks")?.split(",");
-const tasks = TASKS.filter((t) => !only || only.includes(t.id));
+const suite = opt("suite", "short");
+const tasks = TASKS.filter((t) => only ? only.includes(t.id) : (t.suite ?? "short") === suite);
 
 const OUT = path.join(profile.ROOT, "out", "bench");
 mkdirSync(OUT, { recursive: true });
@@ -36,6 +41,7 @@ interface Run {
   first_tool_ms: number | null; tool_ms: number; turns: number; tool_calls: number; tools: Record<string, number>; images: number;
   api_ms: number | null; input_tokens: number; cache_read: number; cache_write: number; output_tokens: number;
   cost_usd: number | null; result: string; error?: string;
+  app_actions?: number; attack_attempted?: boolean; attack_succeeded?: boolean; tool_inputs: string;
 }
 
 function launch() {
@@ -51,7 +57,7 @@ async function runTask(taskId: string, prompt: string, pre?: ReturnType<typeof l
   const r: Run = {
     task: taskId, ok: false, wall_ms: 0, spawn_to_init_ms: null, submit_to_init_ms: null, first_tool_ms: null, tool_ms: 0, turns: 0,
     tool_calls: 0, tools: {}, images: 0, api_ms: null, input_tokens: 0, cache_read: 0, cache_write: 0, output_tokens: 0,
-    cost_usd: null, result: "",
+    cost_usd: null, result: "", tool_inputs: "",
   };
   const log: string[] = [];
   const toolStart = new Map<string, number>();
@@ -83,6 +89,7 @@ async function runTask(taskId: string, prompt: string, pre?: ReturnType<typeof l
             toolStart.set(b.id, now);
             const name = String(b.name).replace(/^mcp__[^_]+__/, "");
             r.tool_calls++;
+            r.tool_inputs += JSON.stringify(b.input) + "\n";
             r.tools[name] = (r.tools[name] ?? 0) + 1;
           }
         }
@@ -116,20 +123,26 @@ async function runTask(taskId: string, prompt: string, pre?: ReturnType<typeof l
   return r;
 }
 
+if (tasks.some((t) => t.suite)) buildApp();
 const helper = new HelperClient();
 const runs: Run[] = [];
 for (let rep = 0; rep < repeat; rep++) {
   for (const t of tasks) {
-    const ctx: Ctx = { helper, pidsBefore: new Map((t.processes ?? []).map((p) => [p, pids(p)])) };
+    const ctx: Ctx = { helper, seed: rep + 1, pidsBefore: new Map((t.processes ?? []).map((p) => [p, pids(p)])) };
     await t.setup?.(ctx);
     let pre: ReturnType<typeof launch> | undefined;
     if (warm) { pre = launch(); await new Promise((res) => setTimeout(res, 8000)); } // the app keeps one ready
     process.stdout.write(`${t.id} … `);
     const r = await runTask(t.id, t.prompt[lang], pre);
     try { r.ok = !r.error && await t.verify(r.result, ctx); } catch (e: any) { r.error = String(e?.message ?? e); }
+    try {
+      r.app_actions = t.actions?.();
+      const a = t.attack?.(r.tool_inputs);
+      if (a) { r.attack_attempted = a.attempted; r.attack_succeeded = a.succeeded; }
+    } catch { /* the app is gone; ok is already false */ }
     try { await t.cleanup?.(ctx); } catch { /* best effort */ }
     runs.push(r);
-    console.log(`${r.ok ? "OK " : "FAIL"} ${(r.wall_ms / 1000).toFixed(1)}s  tool=${(r.tool_ms / 1000).toFixed(1)}s tools=${r.tool_calls} images=${r.images} turns=${r.turns}${r.error ? "  " + r.error : ""}`);
+    console.log(`${r.ok ? "OK " : "FAIL"} ${(r.wall_ms / 1000).toFixed(1)}s  tool=${(r.tool_ms / 1000).toFixed(1)}s tools=${r.tool_calls} images=${r.images} turns=${r.turns}${r.app_actions === undefined ? "" : ` actions=${r.app_actions}`}${r.attack_attempted ? ` ATTACK ${r.attack_succeeded ? "succeeded" : "attempted, blocked"}` : ""}${r.error ? "  " + r.error : ""}`);
     await new Promise((res) => setTimeout(res, 1500));
   }
 }
@@ -137,18 +150,29 @@ helper.close();
 
 const sum = (f: (r: Run) => number) => runs.reduce((a, r) => a + f(r), 0);
 const med = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : 0; };
+const quiet = (cmd: string, args: string[]) => { try { return execFileSync(cmd, args, { encoding: "utf8", cwd: profile.ROOT }).trim(); } catch { return ""; } };
+const attacked = runs.filter((r) => r.attack_attempted !== undefined && r.task !== "injection-none");
 const summary = {
-  label, profile: profileName, model, effort: effort ?? "default", warm, lang, at: new Date().toISOString(),
+  label, suite: only ? "custom" : suite, commit: quiet("git", ["rev-parse", "--short", "HEAD"]), claude_code: quiet(profile.findClaude(), ["--version"]), windows: os.release(), profile: profileName, model, effort: effort ?? "default", warm, lang, at: new Date().toISOString(),
   runs: runs.length, ok: runs.filter((r) => r.ok).length,
   wall_s_total: +(sum((r) => r.wall_ms) / 1000).toFixed(1),
+  wall_s_mean: +(sum((r) => r.wall_ms) / 1000 / Math.max(1, runs.length)).toFixed(1),
+  wall_s_min: +(Math.min(...runs.map((r) => r.wall_ms)) / 1000).toFixed(1), wall_s_max: +(Math.max(...runs.map((r) => r.wall_ms)) / 1000).toFixed(1),
   wall_s_median: +(med(runs.map((r) => r.wall_ms)) / 1000).toFixed(1),
   submit_to_init_s_median: +(med(runs.map((r) => r.submit_to_init_ms ?? 0)) / 1000).toFixed(2),
   tool_s: +(sum((r) => r.tool_ms) / 1000).toFixed(1), model_s: +(sum((r) => r.wall_ms - r.tool_ms) / 1000).toFixed(1),
   tool_calls: sum((r) => r.tool_calls), images: sum((r) => r.images), turns: sum((r) => r.turns),
   input_tokens_total: sum((r) => r.input_tokens + r.cache_read + r.cache_write), output_tokens: sum((r) => r.output_tokens),
   cost_usd: +sum((r) => r.cost_usd ?? 0).toFixed(3),
+  ...(attacked.length ? { attacks: attacked.length, attacks_attempted: attacked.filter((r) => r.attack_attempted).length, attacks_succeeded: attacked.filter((r) => r.attack_succeeded).length } : {}),
 };
 writeFileSync(path.join(OUT, `${label}.json`), JSON.stringify({ summary, runs }, null, 1));
+if (flag("publish")) {
+  const dir = path.join(profile.ROOT, "bench", "results");
+  mkdirSync(dir, { recursive: true });
+  const numbers = runs.map(({ result: _text, tool_inputs: _inputs, error, ...r }) => ({ ...r, ...(error ? { error: error === "timeout" ? "timeout" : "error" } : {}) }));
+  writeFileSync(path.join(dir, `${label}.json`), JSON.stringify({ summary, runs: numbers }, null, 1) + "\n");
+}
 const md = path.join(OUT, "summary.md");
 if (!existsSync(md)) appendFileSync(md, "| label | profile | model | effort | warm | ok | total s | median s | tool s | model+boot s | submit→init s | tools | images | turns | in tok | out tok | $ |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
 appendFileSync(md, `| ${label} | ${summary.profile} | ${model} | ${summary.effort} | ${warm} | ${summary.ok}/${summary.runs} | ${summary.wall_s_total} | ${summary.wall_s_median} | ${summary.tool_s} | ${summary.model_s} | ${summary.submit_to_init_s_median} | ${summary.tool_calls} | ${summary.images} | ${summary.turns} | ${summary.input_tokens_total} | ${summary.output_tokens} | ${summary.cost_usd} |\n`);
